@@ -92,6 +92,8 @@ const windowListeners = []
 const domNodes = new Map()
 // 假节点的矩形（高度/宽度/位置都可单独设定）。
 const domRects = new Map()
+// 假节点在宿主里的位置：父节点、最近的滚动区。不设置就等于「卡片没挂在任何列里」。
+const domLayouts = new Map()
 const sandbox = {
   window: {
     __ModuleLoader__: { load: (entry) => { factory = entry.factory } },
@@ -227,18 +229,29 @@ function renderElement(el) {
     }
     if (el.props && el.props.ref) {
       const className = el.props.className || type
-      const rect = domRects.get(className) || { height: 220, width: 800, top: 0, left: 0 }
       const node = {
         tagName: type,
         className,
         getBoundingClientRect: () => {
-          const custom = domRects.get(className)
+          let custom = domRects.get(className)
+          // 矩形可以给一个函数：卡片被撑高时底边会跟着往下走，这种「越拖越长」
+          // 的现场只能靠动态矩形才能复现（静态矩形永远看不到正反馈）。
+          if (typeof custom === 'function') custom = custom()
           const height = custom ? custom.height : (domNodes.get(className) || 220)
           const width = custom ? custom.width : 800
           const top = custom ? custom.top : 0
           const left = custom ? custom.left : 0
           return { height, width, top, left, bottom: top + height, right: left + width }
         },
+      }
+      // 宿主布局（滚动区、输入框）只在用例显式接上时才存在：
+      // 不接的用例仍然拿「没有父节点」的最简环境，行为和以前完全一样。
+      const layout = domLayouts.get(className)
+      if (layout) {
+        node.parentElement = layout.parentElement || null
+        node.closest = (selector) => (
+          selector === '[data-conversation-scroll]' ? (layout.scroller || null) : null
+        )
       }
       el.props.ref.current = node
     }
@@ -1229,6 +1242,154 @@ async function main() {
   check('量不到视口高度时退回写死上限（不误判为很小）',
     dockWidth() && dockWidth().height === '720px',
     JSON.stringify(dockWidth()))
+  sandbox.window.innerHeight = 900
+  domRects.set('dsho-dock', { height: 300, width: 800, top: 0, left: 200 })
+  sandbox.localStorage.removeItem('dsho.preview.body-height')
+  mount('恢复')
+  click()
+  await tick()
+
+  console.log('\n[30b] 卡片长高不能反过来把上限撑大（越拖越长 → 溢出屏幕）')
+  /*
+   * 复现真实宿主里的正反馈：卡片在 composer 那一列里，列贴着滚动区底部。
+   * 卡片一长高，整列被往下撑，卡片的**底边**跟着往下走 ——
+   * 如果夹取拿卡片自己的底边当上限，就是「越高 → 底线越低 → 允许更高」。
+   *
+   * 这里把假矩形做成动态的：底边 = 列底 - 输入框 - 间隙 + 溢出量，
+   * 溢出量取决于上一次真正生效的高度。老实现会顺着它一路涨到 720（超出可视区），
+   * 新实现必须停在可视区内。
+   */
+  const HOST_VIEWPORT = 700
+  const HOST_BAR = 100
+  const HOST_LAYOUT_BOTTOM = HOST_VIEWPORT        // 滚动区底边
+  const HOST_CARD_BOTTOM = HOST_LAYOUT_BOTTOM - HOST_BAR - 8   // 放得下时卡片该停的位置
+  let hostOverflow = 0
+  function hostBarNode() {
+    return {
+      getBoundingClientRect: () => ({
+        height: HOST_BAR, width: 700, top: HOST_LAYOUT_BOTTOM - HOST_BAR, left: 0,
+        bottom: HOST_LAYOUT_BOTTOM, right: 700,
+      }),
+    }
+  }
+  const hostColumn = {
+    parentElement: null,
+    children: [hostBarNode()],
+    querySelector: (sel) => (sel === '[data-composer-card]' ? hostBarNode() : null),
+  }
+  const hostScroller = {
+    getBoundingClientRect: () => ({
+      height: HOST_VIEWPORT, width: 800, top: 0, left: 0,
+      bottom: HOST_LAYOUT_BOTTOM, right: 800,
+    }),
+  }
+  sandbox.window.innerHeight = HOST_VIEWPORT
+  domLayouts.set('dsho-dock', { parentElement: hostColumn, scroller: hostScroller })
+  // 动态矩形：底边跟着「溢出量」走，用来模拟整列被卡片顶下去。
+  domRects.set('dsho-dock', () => ({
+    height: 300,
+    width: 800,
+    left: 200,
+    top: HOST_CARD_BOTTOM + hostOverflow - 300,
+  }))
+  mount('正反馈回归')
+  click()
+  await tick()
+  const shownNow = () => {
+    const style = dockWidth()
+    return style && style.height ? Number(String(style.height).replace('px', '')) : NaN
+  }
+  // 已经放不下的那部分就是溢出量：老实现靠它把上限一路推高。
+  const observeOverflow = () => {
+    const shown = shownNow()
+    const fits = HOST_CARD_BOTTOM - 16   // 可视区内允许的最大高度
+    hostOverflow = Number.isFinite(shown) ? Math.max(0, shown - fits) : 0
+  }
+  for (let i = 0; i < 40; i++) {
+    cardNode('dsho-dock-grip').props.onKeyDown({ key: 'ArrowUp', preventDefault: () => {} })
+    await tick(1)
+    observeOverflow()
+  }
+  const capped = shownNow()
+  check('往上猛推之后高度停在可视区内（不再越拖越长）',
+    Number.isFinite(capped) && capped <= HOST_CARD_BOTTOM - 8,
+    String(capped))
+  check('卡片上沿没有越过屏幕顶部（上沿 = 底边 - 高度 ≥ 余量）',
+    Number.isFinite(capped) && HOST_CARD_BOTTOM - capped >= 16,
+    String(HOST_CARD_BOTTOM - capped))
+  check('用户「想要的高度」仍然记住 720（可视区变高后能长回去）',
+    sandbox.localStorage.getItem('dsho.preview.body-height') === '720',
+    String(sandbox.localStorage.getItem('dsho.preview.body-height')))
+
+  console.log('\n[30c] 可视区小到装不下 160px 时，上限必须压过下限')
+  // 视口 240、输入框 100 → 卡片最多 240-100-8-16 = 116（低于习惯上的下限 160）。
+  sandbox.window.innerHeight = 240
+  domLayouts.set('dsho-dock', {
+    parentElement: hostColumn,
+    scroller: {
+      getBoundingClientRect: () => ({
+        height: 240, width: 800, top: 0, left: 0, bottom: 240, right: 800,
+      }),
+    },
+  })
+  domRects.set('dsho-dock', { height: 300, width: 800, top: 0, left: 200 })
+  mount('小窗口')
+  click()
+  await tick()
+  for (let i = 0; i < 40; i++) {
+    cardNode('dsho-dock-grip').props.onKeyDown({ key: 'ArrowUp', preventDefault: () => {} })
+  }
+  await tick()
+  check('视口只剩 116px 就显示 116px（下限 160 让位于视口）',
+    dockWidth() && dockWidth().height === '116px',
+    JSON.stringify(dockWidth()))
+  // 再小：240 → 180 时只剩 56px，压过硬底 96 也不能为负。
+  sandbox.window.innerHeight = 180
+  domLayouts.set('dsho-dock', {
+    parentElement: hostColumn,
+    scroller: {
+      getBoundingClientRect: () => ({
+        height: 180, width: 800, top: 0, left: 0, bottom: 180, right: 800,
+      }),
+    },
+  })
+  const resizeForSmall = windowListeners.filter((l) => l.type === 'resize')
+  if (resizeForSmall.length > 0) resizeForSmall[resizeForSmall.length - 1].fn()
+  await tick()
+  check('可视区再小也只压到硬底 96px（不出现 0 高或负高）',
+    dockWidth() && dockWidth().height === '96px',
+    JSON.stringify(dockWidth()))
+
+  console.log('\n[30d] 槽位外面套了一层 wrapper 时，仍要扣掉输入框，不能盖住它')
+  /*
+   * 宿主可能给槽位包一层 wrapper：这层的底边和卡片完全重合，
+   * 拿它的底边当「整列底边」算出的让出高度恒为 0 —— 卡片会正好压在输入框上。
+   * 真正的整列在更上面一层，只有它认得 [data-composer-card]。
+   */
+  sandbox.window.innerHeight = HOST_VIEWPORT
+  const hostWrapper = {
+    parentElement: hostColumn,
+    querySelector: () => null,
+    getBoundingClientRect: () => ({
+      height: 300, width: 800, left: 200, top: HOST_CARD_BOTTOM - 300,
+      bottom: HOST_CARD_BOTTOM, right: 1000,
+    }),
+  }
+  domLayouts.set('dsho-dock', { parentElement: hostWrapper, scroller: hostScroller })
+  domRects.set('dsho-dock', { height: 300, width: 800, top: HOST_CARD_BOTTOM - 300, left: 200 })
+  mount('槽位 wrapper')
+  click()
+  await tick()
+  for (let i = 0; i < 40; i++) {
+    cardNode('dsho-dock-grip').props.onKeyDown({ key: 'ArrowUp', preventDefault: () => {} })
+  }
+  await tick()
+  const wrapperCap = shownNow()
+  check('隔着一层 wrapper 也要扣掉输入框（上限 700-100-8-16=576）',
+    Number.isFinite(wrapperCap) && wrapperCap <= 576,
+    String(wrapperCap))
+
+  domLayouts.delete('dsho-dock')
   sandbox.window.innerHeight = 900
   domRects.set('dsho-dock', { height: 300, width: 800, top: 0, left: 200 })
   sandbox.localStorage.removeItem('dsho.preview.body-height')

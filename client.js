@@ -1658,9 +1658,13 @@ window.__ModuleLoader__.load({
     const PREVIEW_WIDTH_KEY = 'dsho.preview.body-width'
     const PREVIEW_MIN_HEIGHT = 160
     const PREVIEW_MAX_HEIGHT = 720
+    /** 夹取时的硬底：视口再小也不把卡片压到 0（0 高等于看不见，还不如让它溢出一点）。 */
+    const PREVIEW_HARD_MIN_HEIGHT = 96
     const PREVIEW_DEFAULT_HEIGHT = 220
     /** 卡片上沿与视口顶部之间至少留出的空隙（和边缘手柄留 12px 是同一个思路）。 */
     const PREVIEW_VIEWPORT_MARGIN = 16
+    /** 卡片底边与输入框顶边之间留的缝（量不到真实间隙时的兜底值）。 */
+    const PREVIEW_COMPOSER_GAP = 8
 
     /**
      * 宽度用「左右两侧各扩出多少 px」来记，而不是记总宽度。
@@ -1688,7 +1692,13 @@ window.__ModuleLoader__.load({
     function clampPreviewHeight(value, maxHeight) {
       const number = Number(value)
       const limit = Number.isFinite(maxHeight) && maxHeight > 0 ? maxHeight : PREVIEW_MAX_HEIGHT
-      const max = Math.max(PREVIEW_MIN_HEIGHT, Math.min(PREVIEW_MAX_HEIGHT, Math.floor(limit)))
+      /*
+       * 视口装不下 PREVIEW_MIN_HEIGHT 时以视口为准。
+       *
+       * 以前这里写的是 Math.max(PREVIEW_MIN_HEIGHT, ...)，窗口一小上限反被抬到 160 ——
+       * 于是「夹住」成了空话，卡片照样往下溢出。下限只能由一个防 0 的硬底兜着。
+       */
+      const max = Math.min(PREVIEW_MAX_HEIGHT, Math.max(PREVIEW_HARD_MIN_HEIGHT, Math.floor(limit)))
       if (!Number.isFinite(number)) return Math.min(PREVIEW_DEFAULT_HEIGHT, max)
       return Math.min(max, Math.max(PREVIEW_MIN_HEIGHT, Math.round(number)))
     }
@@ -1696,21 +1706,197 @@ window.__ModuleLoader__.load({
     /**
      * 量出这张卡片在当前视口里最多能长多高。
      *
-     * 卡片挂在输入框上方的槽位里，整条 composer 是贴底绝对定位的，
-     * 所以卡片**下沿的位置是固定的**：高度往上长多少，上沿就往上走多少。
-     * 于是可用高度 = 下沿到视口顶部的距离 - 一点余量。
+     * 卡片停在输入框正上方，属于 composer 那一列（卡片 + 输入框纵向排下来），
+     * 整列贴着滚动区底部。**卡片能长多高，取决于它底边停在哪儿**：
+     * 底边以上的空间都是它的，底边以下（输入框、间隙）必须让出来。
      *
-     * 量不到（没有 dock、没有 innerHeight、或者矩形不可用）就返回 undefined，
+     * 所以这里要算的是「卡片底边最远能停在哪个 y」，而不是「卡片现在有多高」。
+     * 这两者一旦混起来就会自我放大：老实现直接拿卡片自己的 bottom 当基准 ——
+     * 卡片越高、整列越往下撑、bottom 越大、算出来的上限就越大，于是越拖越长，
+     * 一路长到屏幕外面去（用户看到的就是「超过一定高度就往下扩展」）。
+     *
+     * 现在只用**与卡片高度无关**的量（见 stablePreviewBottom）：
+     * 列贴底时卡片该停的位置、视口底边；再与卡片当前底边、拖动开始时冻结的底边
+     * 取最小。任何一个量不出来都不影响其余几个，全都量不出来才返回 undefined，
      * 交给 clampPreviewHeight 退回写死的上限。
      */
-    function measureMaxPreviewHeight(dock) {
+    function measureMaxPreviewHeight(dock, anchorBottom) {
       if (!dock || typeof dock.getBoundingClientRect !== 'function') return undefined
-      const viewportHeight = typeof window !== 'undefined' ? Number(window.innerHeight) : NaN
-      if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return undefined
       const rect = dock.getBoundingClientRect()
-      const bottom = rect && Number.isFinite(rect.bottom) ? rect.bottom : NaN
+      if (!rect) return undefined
+      const observed = Number(rect.bottom)
+      const stable = stablePreviewBottom(dock)
+      /*
+       * 量不到任何「与卡片高度无关」的参照时**什么都不返回**，退回写死的上限。
+       *
+       * 剩下的候选只有卡片自己的 bottom 和拖动开始时冻结的底边，
+       * 而那个 bottom 正是会自我放大的：卡片被撑高时它也变大，拿它当上限等于没夹。
+       * 宁可退回 720（上沿可能顶出屏幕），也不要顺着它一路长到屏幕外。
+       */
+      if (!Number.isFinite(stable)) return undefined
+      const hasAnchor = Number.isFinite(anchorBottom) && anchorBottom > 0
+      const bottoms = [stable]
+      if (Number.isFinite(observed) && observed > 0) bottoms.push(observed)
+      if (hasAnchor) bottoms.push(anchorBottom)
+      const bottom = Math.min.apply(null, bottoms)
       if (!Number.isFinite(bottom) || bottom <= 0) return undefined
-      return Math.floor(bottom - PREVIEW_VIEWPORT_MARGIN)
+      /*
+       * 高度上限 = 底边到「上边界」的距离。
+       *
+       * 上边界不能直接用 16px：会话区上面还有标题栏，scrollBody 本身并不从 y=0 开始，
+       * 只按视口算的话卡片会长进标题栏里。能量到滚动区就用它的上沿，量不到才退回余量。
+       */
+      const topLimit = previewTopLimit(dock)
+      if (!Number.isFinite(topLimit)) return undefined
+      return Math.floor(bottom - topLimit)
+    }
+
+    /** 卡片上沿最多能到哪：滚动区上沿 + 余量；量不到滚动区就是余量本身。 */
+    function previewTopLimit(dock) {
+      const scroller = closestScrollHost(dock)
+      const scrollRect = scroller && typeof scroller.getBoundingClientRect === 'function'
+        ? scroller.getBoundingClientRect()
+        : null
+      const scrollTop = scrollRect ? Number(scrollRect.top) : NaN
+      if (Number.isFinite(scrollTop) && scrollTop > 0) return scrollTop + PREVIEW_VIEWPORT_MARGIN
+      return PREVIEW_VIEWPORT_MARGIN
+    }
+
+    /**
+     * 卡片底边**最远**能停在哪 —— 只用与卡片高度无关的量算。
+     *
+     * ① 整列贴底：滚动区底边 - 输入框高度 - 间隙，就是卡片该停的位置；
+     * ② 视口可见底边：卡片再怎么样也不许越过屏幕下沿。
+     *
+     * 两个都量不到就返回 NaN（调用方会退回别的参照）。
+     * 拖动开始时把结果冻进 dragAnchorRef，拖动过程中就不再跟着实时布局跑。
+     */
+    function stablePreviewBottom(dock) {
+      const candidates = []
+      const scroller = closestScrollHost(dock)
+      const scrollRect = scroller && typeof scroller.getBoundingClientRect === 'function'
+        ? scroller.getBoundingClientRect()
+        : null
+      const scrollBottom = scrollRect ? Number(scrollRect.bottom) : NaN
+      const reserve = belowCardReserve(dock)
+      const hasReserve = Number.isFinite(reserve) && reserve > 0
+      if (Number.isFinite(scrollBottom) && scrollBottom > 0) {
+        const byScroll = hasReserve ? scrollBottom - reserve : scrollBottom - PREVIEW_COMPOSER_GAP
+        if (byScroll > 0) candidates.push(byScroll)
+      }
+      const viewportBottom = visibleViewportBottom()
+      if (Number.isFinite(viewportBottom) && viewportBottom > 0) {
+        /*
+         * 视口底边不是「卡片底边」：卡片下面还得摆输入框。
+         * 量不到输入框高度时不按底边理解 —— 那样卡片会盖住输入框，比溢出更糟；
+         * 改成只让出一个间隙，宁可夹紧。
+         */
+        const byViewport = hasReserve ? viewportBottom - reserve : viewportBottom - PREVIEW_COMPOSER_GAP
+        if (byViewport > 0) candidates.push(byViewport)
+      }
+      if (candidates.length === 0) return NaN
+      return Math.min.apply(null, candidates)
+    }
+
+    /** 视口可见区域的下沿（client 坐标）。软键盘弹出时 visualViewport 才是真值。 */
+    function visibleViewportBottom() {
+      if (typeof window === 'undefined') return NaN
+      let height = Number(window.innerHeight)
+      if (!Number.isFinite(height) || height <= 0) height = NaN
+      const visual = window.visualViewport
+      const visualHeight = visual ? Number(visual.height) : NaN
+      if (Number.isFinite(visualHeight) && visualHeight > 0) {
+        height = Number.isFinite(height) ? Math.min(height, visualHeight) : visualHeight
+      }
+      return height
+    }
+
+    /** 找到卡片所在的那个滚动容器（宿主在滚动区上打了 data-conversation-scroll）。 */
+    function closestScrollHost(dock) {
+      if (!dock) return null
+      if (typeof dock.closest === 'function') {
+        const found = dock.closest('[data-conversation-scroll]')
+        if (found) return found
+      }
+      let node = dock.parentElement || null
+      let guard = 0
+      while (node && guard < 12) {
+        if (node.hasAttribute && node.hasAttribute('data-conversation-scroll')) return node
+        node = node.parentElement || null
+        guard += 1
+      }
+      return null
+    }
+
+    /**
+     * 卡片**下面**必须让出来的高度 —— 输入框 + 间隙。
+     *
+     * 首选量法不是「输入框多高」，而是「整列底边 - 卡片底边」：
+     * 整列是 sticky 贴底的，卡片长高时它往**上**长，底边不动 ——
+     * 这个差值因此与卡片高度无关，正是想让出来的那段。
+     * 量不到整列底边再退回输入框高度 + 间隙；两样都量不到返回 NaN（调用方只让出间隙）。
+     */
+    function belowCardReserve(dock) {
+      if (!dock || typeof dock.getBoundingClientRect !== 'function') return NaN
+      const dockRect = dock.getBoundingClientRect()
+      const dockBottom = dockRect ? Number(dockRect.bottom) : NaN
+      /*
+       * 只认「同时装着输入框」的那个祖先，不能直接用 parentElement：
+       * 宿主可能给槽位套一层 wrapper，那一层的底边和卡片完全重合，
+       * 差值恒为 0，等于把整条下限放开 —— 卡片会正好盖住输入框。
+       */
+      if (Number.isFinite(dockBottom)) {
+        let stack = dock.parentElement
+        let guard = 0
+        while (stack && guard < 8) {
+          const hasBar = typeof stack.querySelector === 'function' && stack.querySelector('[data-composer-card]')
+          if (hasBar && typeof stack.getBoundingClientRect === 'function') {
+            const stackRect = stack.getBoundingClientRect()
+            const stackBottom = stackRect ? Number(stackRect.bottom) : NaN
+            if (Number.isFinite(stackBottom) && stackBottom > 0) {
+              const reserve = stackBottom - dockBottom
+              /*
+               * 差值为负说明卡片已经被撑到整列外面（正是要修的那种溢出），
+               * 太大则说明量错了节点 —— 两种情况都别拿它当依据。
+               */
+              const viewportHeight = visibleViewportBottom()
+              const ceiling = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : Infinity
+              if (reserve >= 0 && reserve <= ceiling) return Math.max(reserve, PREVIEW_COMPOSER_GAP)
+            }
+            break
+          }
+          stack = stack.parentElement || null
+          guard += 1
+        }
+      }
+      const barHeight = measureInputBarHeight(dock)
+      if (Number.isFinite(barHeight) && barHeight > 0) return barHeight + PREVIEW_COMPOSER_GAP
+      return NaN
+    }
+
+    /**
+     * 量输入框那一块的高度 —— 卡片下面必须让出来的固定开销。
+     *
+     * 找的是「包含输入框（宿主标的 data-composer-card）的最近祖先」里的那个输入框。
+     * 它只随草稿行数变，不随卡片高度变，所以拿它算出来的底边不会被卡片自己带跑。
+     */
+    function measureInputBarHeight(dock) {
+      let column = dock && dock.parentElement ? dock.parentElement : null
+      let guard = 0
+      while (column && guard < 8) {
+        if (typeof column.querySelector === 'function' && column.querySelector('[data-composer-card]')) {
+          const bar = column.querySelector('[data-composer-card]')
+          if (bar && typeof bar.getBoundingClientRect === 'function') {
+            const barRect = bar.getBoundingClientRect()
+            const height = barRect ? Number(barRect.height) : NaN
+            if (Number.isFinite(height) && height > 0) return height
+          }
+          return NaN
+        }
+        column = column.parentElement || null
+        guard += 1
+      }
+      return NaN
     }
 
     /**
@@ -3286,9 +3472,18 @@ window.__ModuleLoader__.load({
         const desired = clampPreviewHeight(base)
         desiredHeightRef.current = desired
         writePreviewHeight(desired)
-        // shown = 这一刻真正给出去的高度：再按「视口还剩多少」夹一次，
-        // 免得卡片上沿越过屏幕顶部（卡片贴底，高度就是往上长的量）。
-        const shown = clampPreviewHeight(desired, measureMaxPreviewHeight(dockRef.current))
+        /*
+         * shown = 这一刻真正给出去的高度：再按「视口还剩多少」夹一次，
+         * 免得卡片上沿越过屏幕顶部（卡片贴底，高度就是往上长的量）。
+         *
+         * 拖动中传冻结的底边：指针每动一下都会重算，如果这时读实时布局，
+         * 卡片刚长高一点点，算出来的上限就跟着变 —— 手感会「越拖越松」。
+         * 一次手势里底边是不该变的，所以用按下那一刻量到的值。
+         */
+        const anchor = dragRef.current && Number.isFinite(dragRef.current.anchorBottom)
+          ? dragRef.current.anchorBottom
+          : undefined
+        const shown = clampPreviewHeight(desired, measureMaxPreviewHeight(dockRef.current, anchor))
         setHeight(shown)
         return shown
       }, [])
@@ -3409,6 +3604,11 @@ window.__ModuleLoader__.load({
       const reflowHeight = useCallback(() => {
         if (height === null) return
         const desired = desiredHeightRef.current === null ? height : desiredHeightRef.current
+        /*
+         * 窗口一变，原来冻结的底边就作废了：卡片可能正被撑出屏幕，
+         * 这时按新视口重量一次，正好把它拉回来。
+         */
+        if (dragRef.current) dragRef.current.anchorBottom = NaN
         setHeight(clampPreviewHeight(desired, measureMaxPreviewHeight(dockRef.current)))
       }, [height])
 
@@ -3428,8 +3628,21 @@ window.__ModuleLoader__.load({
         const dock = dockRef.current
         if (!dock || typeof dock.getBoundingClientRect !== 'function') return
         const rect = dock.getBoundingClientRect()
-        // 手柄在卡片上沿：往下拖 = 上沿下移 = 变矮，往上拖 = 变高。
-        dragRef.current = { startY: event.clientY, startHeight: rect.height }
+        /*
+         * 手柄在卡片上沿：往下拖 = 上沿下移 = 变矮，往上拖 = 变高。
+         *
+         * anchorBottom 是这次手势的「底边上限」：按下那一刻量一次，整个拖动期间冻结。
+         * 卡片长高时整列会被往下撑，实时底边会跟着变 —— 拿它当上限就是正反馈，
+         * 越拖越过界。冻结之后底边不动，高度自然只在可用空间里伸缩。
+         */
+        const frozenBottom = stablePreviewBottom(dock)
+        dragRef.current = {
+          startY: event.clientY,
+          startHeight: rect.height,
+          anchorBottom: Number.isFinite(frozenBottom) && frozenBottom > 0
+            ? frozenBottom
+            : (Number.isFinite(rect.bottom) ? rect.bottom : NaN),
+        }
         setResizing(true)
         if (typeof event.preventDefault === 'function') event.preventDefault()
         const move = (moveEvent) => {
