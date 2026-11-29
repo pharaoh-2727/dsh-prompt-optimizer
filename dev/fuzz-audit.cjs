@@ -38,7 +38,7 @@ const findings = []
 const record = (severity, area, title, detail) => findings.push({ severity, area, title, detail })
 
 async function main() {
-  const mod = await loadPlugin('balanced')
+  const mod = await loadPlugin('auto')
   const classify = mod.classifyInput
   if (typeof classify !== 'function') throw new Error('classifyInput 未导出')
 
@@ -118,7 +118,7 @@ async function main() {
   }
 
   // 下限必须严格小于上限，否则「怎么写都过不了」
-  for (const id of ['brief', 'balanced', 'detailed']) {
+  for (const id of ['auto', 'auto', 'auto']) {
     for (const len of [1, 2, 5, 10, 20, 50, 100, 500, 1000, 5000, 19999, 20000]) {
       const L = limitFor(id, len)
       const F = floorFor(id, len)
@@ -128,11 +128,11 @@ async function main() {
     }
   }
 
-  // 精简档：短输入的上限是否小到「连改错别字都装不下」
+  // 短输入的上限是否小到「连改错别字都装不下」
   for (const len of [1, 2, 3, 5, 10]) {
-    const L = limitFor('brief', len)
-    const F = floorFor('brief', len)
-    if (L - len <= 3) record('中', '档位', '精简档几乎没有加字空间', '原文 ' + len + ' 字 → 上限 ' + L + '（只多 ' + (L - len) + ' 字）')
+    const L = limitFor('auto', len)
+    const F = floorFor('auto', len)
+    if (L - len <= 3) record('中', '长度', '短输入几乎没有加字空间', '原文 ' + len + ' 字 → 上限 ' + L + '（只多 ' + (L - len) + ' 字）')
   }
 
   // ══════════════════════════════════════════════════════════════════════

@@ -8,7 +8,7 @@
  *   2. 延续性输入被判成闲聊 —— 「继续」「重来」「这个不对」原样返回，一个字不改
  *   3. 英文任务几乎没被改写 —— 「refactor the retry helper」只多了个「Goal:」
  *   4. 带路径的提问被判成任务 —— 「src/app.ts 为什么这么慢？」会被套内容下限
- *   5. 长输入的上限低于原文一半 —— 5000 字的输入，详细档上限只有 4000
+ *   5. 长输入的上限低于原文一半 —— 5000 字的输入，上限只有 3000
  *
  * 每条都用**用户真实会写的话**做断言，不用造出来的测试字符串。
  */
@@ -103,7 +103,7 @@ const limitFor = (id, len) => {
 }
 
 async function main() {
-  const mod = await loadPlugin('balanced')
+  const mod = await loadPlugin('auto')
   const classify = mod.classifyInput
   if (typeof classify !== 'function') throw new Error('classifyInput 未导出')
 
@@ -116,7 +116,7 @@ async function main() {
   //     产出格式：交付变更后的产物，形态为修改后的文件……」
   // 原文没有任何信息可补，强行补出来的只能是套话 —— 比不改还糟。
   {
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['不该被调用'])
     mod2.apply(ctx)
     const r = await runOptimize(handlers, { text: '改', sessionId: 's1' })
@@ -127,7 +127,7 @@ async function main() {
 
   // 两个字的同理
   {
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['不该被调用'])
     mod2.apply(ctx)
     const r = await runOptimize(handlers, { text: '重来', sessionId: 's1b' })
@@ -155,7 +155,7 @@ async function main() {
   // 线上实测：「refactor the retry helper」25 字 → 「Goal: Refactor the retry helper.」32 字。
   // 只加了个前缀，等于没做。英文的补全规则没进提示词。
   {
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const prompts = mod2.STYLE_ITEMS.map((i) => i.prompt).join('\n')
     // 光有「保持用户原本的语言」不够 —— 那句话只说了「别翻译」，没说「别偷懒」。
     // 线上实测英文输入只被加了个 "Goal:" 前缀，等于没改。所以要求写明英文也要按档位补全。
@@ -167,7 +167,7 @@ async function main() {
 
     // 端到端：英文任务送进去，模型必须被要求补出结构。
     // 这里断言的是**发给模型的系统提示**，不是模型返回什么（那要看模型）。
-    const mod3 = await loadPlugin('balanced')
+    const mod3 = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['Goal: Refactor the retry helper.\nSteps: 1. Read the helper. 2. Extract the retry logic.\nOutput: changed files.\nAcceptance: tests pass.'])
     mod3.apply(ctx)
     await runOptimize(handlers, { text: 'refactor the retry helper', sessionId: 'en1' })
@@ -210,10 +210,10 @@ async function main() {
   console.log('\n[5] 长输入的上限不许低于原文')
   // ══════════════════════════════════════════════════════════════════════
   //
-  // 5000 字的输入，精简档上限 1500、均衡 2500、详细 4000 ——
+  // 5000 字的输入，上限 3000 ——
   // 上限比原文还短，等于要求「把长文压缩成短文」，那不是「优化提示词」。
   {
-    for (const style of ['brief', 'balanced', 'detailed']) {
+    for (const style of ['auto', 'auto', 'auto']) {
       for (const len of [2000, 3000, 5000, 10000, 19999]) {
         const limit = limitFor(style, len)
         check(style + ' 原文 ' + len + ' 字：上限不低于原文',
@@ -242,7 +242,7 @@ async function main() {
   {
     // 预算调成 900ms：每次模型调用 600ms，只够一次。
     process.env.DSHO_OPTIMIZE_BUDGET_MS = '900'
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const slow = (text) => (async function* () {
       await new Promise((r) => setTimeout(r, 600))
       yield { type: 'text-delta', index: 0, text }
@@ -281,7 +281,7 @@ async function main() {
   // 正文就是 0 —— 线上确实出现过 done.text 为空串（虽然重跑 6 次没再复现）。
   // 所以 maxTokens 必须按「思考 + 正文」两部分来定，不能只按正文估。
   {
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['目标：查清为什么慢。\n步骤：读 src/app.ts，找性能热点。\n产出：热点清单。\n验收：每个热点有代码位置。'])
     mod2.apply(ctx)
     await runOptimize(handlers, { text: 'src/app.ts 为什么这么慢？', sessionId: 'tok1' })

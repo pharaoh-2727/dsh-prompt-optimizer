@@ -315,14 +315,14 @@ function useDefaultFetch() {
         return sseResponse([sseFrame('error', { error: '模型炸了' })])
       }
       return sseResponse([
-        sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+        sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
         sseFrame('delta', { text: optimizeText }),
         sseFrame('done', {
           ok: true,
           text: optimizeText,
           provider: 'workbuddy',
           model: 'space-bunny',
-          style: 'balanced',
+          style: 'auto',
           source: 'session',
           usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
           elapsedMs: 500,

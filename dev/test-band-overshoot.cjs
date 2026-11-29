@@ -30,7 +30,7 @@ const BANDS = (() => {
   while ((m = re.exec(src)) !== null) {
     found[m[1]] = { ratioMax: Number(m[2]), plusChars: Number(m[3]), absMax: Number(m[4]) }
   }
-  if (Object.keys(found).length !== 3) throw new Error('cannot read STYLE_BANDS')
+  if (Object.keys(found).length !== 1 || !found.auto) throw new Error('cannot read STYLE_BANDS')
   return found
 })()
 
@@ -104,13 +104,13 @@ async function main() {
   // 用一条真实的 c) 类任务：带路径，会触发内容下限
   const SOURCE = '目标：更新 @README.md，其中很多内容仍停留在第一版。\n\n请从下面两个方案中任选一个，并说明选择理由。\n\n产出：改好的 README，以及一句说明所选方案。\n验收标准：README 中不再残留第一版的内容。'
   const len = SOURCE.trim().length
-  const limit = limitFor('detailed', len)
-  const floor = floorFor('detailed', len, limit)
-  console.log('原文 ' + len + ' 字 | 详细档区间 [' + floor + ', ' + limit + ']')
+  const limit = limitFor('auto', len)
+  const floor = floorFor('auto', len, limit)
+  console.log('原文 ' + len + ' 字 | 区间 [' + floor + ', ' + limit + ']')
 
   // ── 场景 1：超长 → 重试删过头，变成过短 ──────────────────────────────
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const tooLong = '补'.repeat(limit + 120)
     // 重试交回的稿子比下限还短 —— 这正是「161 字」那种结果
     const tooShort = '目标：更新 @README.md。'
@@ -128,7 +128,7 @@ async function main() {
 
   // ── 场景 2：超长 → 重试仍然超长但更短（这是真的在收敛，应当接受）────
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const tooLong = '补'.repeat(limit + 200)
     const stillLong = '改'.repeat(limit + 40)
     const { ctx, handlers } = makeCtx([tooLong, stillLong])
@@ -142,7 +142,7 @@ async function main() {
 
   // ── 场景 3：超长 → 重试正好落在区间内 ────────────────────────────────
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const tooLong = '补'.repeat(limit + 100)
     let good = '目标：更新 @README.md 里过时的内容。'
     while (good.length < floor) good += '把每一段对照当前实现核对一遍。'

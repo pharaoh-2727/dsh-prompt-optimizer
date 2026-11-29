@@ -2,7 +2,7 @@
  * test-target-length.cjs —— 系统提示要告诉模型「这次写到多长」。
  *
  * 问题（线上实测，15 次跑 11 次触发重试）：
- *   把 README 的安装章节更新一下（18 字，均衡档区间 [49, 98]）
+ *   把 README 的安装章节更新一下（18 字）
  *     run1 太短 → 重试补齐
  *     run2 太长 → 重试收敛
  *     run3 太短 → 重试补齐
@@ -115,18 +115,18 @@ function targetFrom(system) {
 async function main() {
   console.log('\n[1] 任务类输入：系统提示要给出目标字数')
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['目标：更新 README 的安装章节。\n产出：改好的章节。\n验收：安装步骤能照着做。'])
     mod.apply(ctx)
     await runOptimize(handlers, { text: '把 README 的安装章节更新一下', sessionId: 't1' })
 
     const system = ctx.calls[0] ? ctx.calls[0].system : ''
     const len = '把 README 的安装章节更新一下'.length
-    const F = floorFor('balanced', len)
-    const L = limitFor('balanced', len)
+    const F = floorFor('auto', len)
+    const L = limitFor('auto', len)
     const target = targetFrom(system)
 
-    console.log('    原文 ' + len + ' 字 | 均衡档区间 [' + F + ', ' + L + '] | 提示里的目标 ' + target + ' 字')
+    console.log('    原文 ' + len + ' 字 | 区间 [' + F + ', ' + L + '] | 提示里的目标 ' + target + ' 字')
     check('系统提示里有目标字数', target !== null, '没找到「本次目标 N 字」')
     check('目标字数落在区间内', target !== null && target >= F && target <= L,
       target + ' 不在 [' + F + ', ' + L + '] 内')
@@ -136,7 +136,7 @@ async function main() {
 
   console.log('\n[2] 提问类输入：不设目标字数（它本来就不该被补长）')
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['这个插件应该怎么用？'])
     mod.apply(ctx)
     await runOptimize(handlers, { text: '这个插件怎么用？', sessionId: 't2' })
@@ -144,31 +144,32 @@ async function main() {
     check('提问的系统提示里没有目标字数', targetFrom(system) === null, '不该给提问设字数目标')
   }
 
-  console.log('\n[3] 三档都要给，且各自的目标不同')
+  console.log('\n[3] 目标字数要落在区间内，且随原文变长而抬高')
   {
-    const len = '把 README 的安装章节更新一下'.length
-    const targets = {}
-    for (const style of ['brief', 'balanced', 'detailed']) {
-      const mod = await loadPlugin(style)
+    // 档位合并后只剩 auto，原来「三档目标互不相同」的断言失去意义。
+    // 换成真正要守的性质：目标落在 [下限, 上限] 内，且原文越长目标越长。
+    const targets = []
+    for (const source of ['把 README 的安装章节更新一下', '把 README 的安装章节更新一下，并把 Node 版本要求、三条安装步骤、常见安装失败的排查都写清楚']) {
+      const len = source.length
+      const mod = await loadPlugin('auto')
       const { ctx, handlers } = makeCtx(['目标：更新安装章节。\n产出：改好的章节。\n验收：能照着做。'])
       mod.apply(ctx)
-      await runOptimize(handlers, { text: '把 README 的安装章节更新一下', sessionId: 't3-' + style })
+      await runOptimize(handlers, { text: source, sessionId: 't3-' + len })
       const system = ctx.calls[0] ? ctx.calls[0].system : ''
       const t = targetFrom(system)
-      const F = floorFor(style, len)
-      const L = limitFor(style, len)
-      targets[style] = t
-      console.log('    ' + style.padEnd(9) + ' 区间 [' + F + ', ' + L + '] → 目标 ' + t)
-      check(style + ' 的目标落在自己的区间内', t !== null && t >= F && t <= L, t + ' 不在 [' + F + ', ' + L + ']')
+      const F = floorFor('auto', len)
+      const L = limitFor('auto', len)
+      targets.push(t)
+      console.log('    原文 ' + len + ' 字 | 区间 [' + F + ', ' + L + '] → 目标 ' + t)
+      check('原文 ' + len + ' 字的目标落在区间内', t !== null && t >= F && t <= L, t + ' 不在 [' + F + ', ' + L + ']')
     }
-    check('三档的目标字数互不相同',
-      new Set(Object.values(targets)).size === 3, JSON.stringify(targets))
+    check('原文更长时目标字数也更大', targets[1] > targets[0], JSON.stringify(targets))
   }
 
   console.log('\n[4] 重试时也要带上目标字数')
   {
     // 首稿故意写短，逼出一次「补齐」重试；重试的系统提示同样要带目标。
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx([
       '太短了。',
       '目标：更新 README 的安装章节。\n步骤：读 README、定位安装章节、改写。\n产出：改好的章节。\n验收：安装步骤能照着做，命令都能跑通。',

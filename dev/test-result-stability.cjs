@@ -139,7 +139,7 @@ function readBands() {
   while ((m = re.exec(src)) !== null) {
     bands[m[1]] = { ratioMax: Number(m[2]), plusChars: Number(m[3]), absMax: Number(m[4]) }
   }
-  if (Object.keys(bands).length !== 3) throw new Error('cannot read STYLE_BANDS')
+  if (Object.keys(bands).length !== 1 || !bands.auto) throw new Error('cannot read STYLE_BANDS')
   return bands
 }
 const BANDS = readBands()
@@ -155,16 +155,16 @@ const floorFor = (styleId, len) => {
 
 // 任务类短句：会触发「档位收敛」这条补救路。
 const SOURCE = '帮我把这个插件的日志功能补上'
-const TOO_LONG = '补'.repeat(limitFor('detailed', SOURCE.length) + 200)
+const TOO_LONG = '补'.repeat(limitFor('auto', SOURCE.length) + 200)
 /*
- * 收敛稿必须**落在详细档区间内**（原文 14 字 → [82, 164]）。
+ * 收敛稿必须**落在长度区间内**。
  *
  * 早先这份只有 60 字，低于下限 —— 它之所以能当「收敛成功」，靠的是
  * 判据里的一个缺陷：只要比上一稿短就收，不管这一稿本身合不合格。
  * 那个缺陷已修（见 test-band-overshoot.cjs），测试数据也得跟着合格。
  */
 const FIXED = '目标：给这个插件的日志功能补上日志。\n步骤：1. 读入口文件，确认日志调用链；2. 接入统一日志器；3. 写一条启动日志；4. 跑一遍测试确认没有回归。\n产出：改动文件清单，以及每处改动的原因。\n验收：启动时日志按预期出现在对应级别，测试全绿。'
-// 一次写对、不需要任何补救的那份：长度落在详细档的 [下限, 上限] 之间。
+// 一次写对、不需要任何补救的那份：长度落在 [下限, 上限] 之间。
 const CLEAN = '目标：给这个插件补上日志功能。\n步骤：先读入口文件确认调用链，再接入统一日志器，最后跑一遍测试确认没有回归。\n产出：改动文件清单，以及每处改动的原因。\n验收：日志按预期出现在对应级别，测试全绿。'
 // 拉回用例的第二份：必须短到不再触发档位收敛（balanced / 2 字输入的上限是 62）。
 const SHORT_OK = '把这句话说清楚：确认要做的范围，说清最终产出。'
@@ -197,7 +197,7 @@ function lastDelta(run) {
 async function main() {
   // ── 1. 需要档位收敛的一次：末帧必须就是最终结果 ────────────────────────
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx([TOO_LONG, FIXED])
     mod.apply(ctx)
     const run = await runStream(handlers, { text: SOURCE, sessionId: 'st1' })
@@ -230,13 +230,13 @@ async function main() {
 
   // ── 2. 一次写对：不该冒出 revise，末帧仍然对齐 ─────────────────────────
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx([CLEAN])
     mod.apply(ctx)
     const run = await runStream(handlers, { text: SOURCE, sessionId: 'st2' })
-    check('CLEAN 落在详细档区间内（测试数据自检）',
-      CLEAN.length >= floorFor('detailed', SOURCE.length) && CLEAN.length <= limitFor('detailed', SOURCE.length),
-      CLEAN.length + ' 字，区间 [' + floorFor('detailed', SOURCE.length) + ', ' + limitFor('detailed', SOURCE.length) + ']')
+    check('CLEAN 落在长度区间内（测试数据自检）',
+      CLEAN.length >= floorFor('auto', SOURCE.length) && CLEAN.length <= limitFor('auto', SOURCE.length),
+      CLEAN.length + ' 字，区间 [' + floorFor('auto', SOURCE.length) + ', ' + limitFor('auto', SOURCE.length) + ']')
     check('一次写对时不重试（1 次模型调用）', ctx.calls.length === 1, String(ctx.calls.length))
     check('一次写对时不推 revise', run.revise.length === 0, String(run.revise.length))
     check('I1 末次 delta 等于 done.text', lastDelta(run) === run.done?.text, lastDelta(run).slice(0, 30))
@@ -244,7 +244,7 @@ async function main() {
 
   // ── 3. 过度扩写拉回：同一条不变量 ──────────────────────────────────────
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['这句该被拉回'.padEnd(600, '啊'), SHORT_OK])
     mod.apply(ctx)
     const run = await runStream(handlers, { text: 'ok', sessionId: 'st3' })

@@ -15,7 +15,7 @@
  * 这里给每次失败配一组备选动作：每个都有 label + kind，客户端照着渲染按钮。
  * 关键是**只给真的能做的**：
  *   - 没配模型时给「去选模型」，不给「重试」（重试还是同一个错）
- *   - 超长时给「精简到 N 字」和「换精简档」，不给「去选模型」
+ *   - 超长时给「精简到 N 字」和「换个写法」，不给「去选模型」
  *   - 未知错误才给「重试」
  *
  * 四条必须成立：
@@ -43,7 +43,7 @@ async function loadPlugin(withModel) {
       '- id: agent-default-model\n  config:\n    provider: test-provider\n    model: test-model\n')
   }
   writeFileSync(join(TMP, 'prompt-optimizer', 'settings.json'), JSON.stringify({
-    modelMode: 'auto', provider: '', model: '', style: 'balanced',
+    modelMode: 'auto', provider: '', model: '', style: 'auto',
     customPrompt: '', freeChannelAsked: true,
   }, null, 2))
   const prev = { home: process.env.DSH_HOME, profile: process.env.DSH_PROFILE_DIR }
@@ -135,7 +135,7 @@ async function main() {
     check('不给「重试」（重试还是同一个错）', !kinds.includes('retry'), JSON.stringify(kinds))
   }
 
-  console.log('\n[2] 超长：建议「精简」或「换精简档」，不建议「去选模型」')
+  console.log('\n[2] 超长：建议「精简」或「换个写法」，不建议「去选模型」')
   {
     const mod = await loadPlugin(true)
     const { ctx, handlers } = makeCtx([GOOD])

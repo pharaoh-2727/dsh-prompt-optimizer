@@ -5,7 +5,7 @@
  * 那个正则把 如何|怎么|为什么|能否|配置|插件|解释|分析 全算成任务信号，
  * 于是**所有中文疑问句都被判成任务**，接着被套上长度下限：
  *
- *   怎么配置 profile？（13 字）→ 均衡档下限 47 字
+ *   怎么配置 profile？（13 字）→ 那时均衡档的下限 47 字
  *   → 模型照着提示词的正例写（38 字）→ 判 too-short → 重试「至少 47 字」
  *   → 模型只能编出「产出 / 验收」→ 编出来的稿子长度合格 → 被收下，标成 expanded
  *
@@ -14,7 +14,7 @@
  *   只有不需要接触工作区的纯知识问答才算 b)。
  * 这份测试就是拿提示词的判据当权威，逐条钉住引擎侧的行为。
  *
- * 关键断言用的是**提示词文件里现成的正例**（balanced.txt 的「正确输出」），
+ * 关键断言用的是**提示词文件里现成的正例**（auto.txt 的「正确输出」），
  * 不是测试自己编的期望值 —— 免得变成同义反复。
  */
 const { pathToFileURL } = require('node:url')
@@ -35,7 +35,7 @@ const BANDS = (() => {
   while ((m = re.exec(src)) !== null) {
     found[m[1]] = { ratioMax: Number(m[2]), plusChars: Number(m[3]), absMax: Number(m[4]) }
   }
-  if (Object.keys(found).length !== 3) throw new Error('cannot read STYLE_BANDS from plugin source')
+  if (Object.keys(found).length !== 1 || !found.auto) throw new Error('cannot read STYLE_BANDS from plugin source')
   return found
 })()
 
@@ -48,7 +48,7 @@ function floorFor(styleId, len, limit) {
 }
 
 /**
- * 把一段基准文字补到档位区间内。
+ * 把一段基准文字补到长度区间内。
  *
  * 长度断言不能靠手数：改了 STYLE_BANDS 就会漂。这里按公式算，补到 [floor, cap] 里，
  * 并在越界时直接报错 —— 测试数据自己不合格时，不能悄悄绿过去。
@@ -143,19 +143,19 @@ const CASES = []
 
 /* ── 1. b) 类提问：模型照着提示词正例写，引擎不许把它退回重写 ─────────────
  *
- * 正例取自 balanced.txt 的「正确输出」一行，38 字，落在均衡档下限之下。
+ * 正例取自 auto.txt 的「正确输出」一行，38 字，短于当年均衡档才有的内容下限。
  * 旧引擎会判 too-short 并重试；重试稿编了「产出」，长度刚好合格 —— 于是
  * 一份好稿被一份编出来的稿替换掉。这条用例就是要它别换。
  */
 CASES.push({
   name: 'b 类提问 · 提示词自己的正例不许被换掉',
-  style: 'balanced',
+  style: 'auto',
   source: '怎么配置 profile？',
   scripts: [
     'profile 怎么配置？需要改哪个文件、填哪些项，给出可直接照着做的步骤。',
     fitIntoBand('目标：说明 profile 的配置方法。',
-      floorFor('balanced', '怎么配置 profile？'.length, limitFor('balanced', '怎么配置 profile？'.length)),
-      limitFor('balanced', '怎么配置 profile？'.length),
+      floorFor('auto', '怎么配置 profile？'.length, limitFor('auto', '怎么配置 profile？'.length)),
+      limitFor('auto', '怎么配置 profile？'.length),
       'case1 编造稿'),
   ],
   expectAdjusted: null,
@@ -166,12 +166,12 @@ CASES.push({
 /* ── 2. b) 类提问：模型自己就编了，引擎也不许把它标成「已补齐」 ──────────── */
 CASES.push({
   name: 'b 类提问 · 编出来的产出不许被标成 expanded',
-  style: 'balanced',
+  style: 'auto',
   source: '为什么我的插件不生效？',
   scripts: [
     fitIntoBand('目标：排查插件不生效的原因。',
-      floorFor('balanced', '为什么我的插件不生效？'.length, limitFor('balanced', '为什么我的插件不生效？'.length)),
-      limitFor('balanced', '为什么我的插件不生效？'.length),
+      floorFor('auto', '为什么我的插件不生效？'.length, limitFor('auto', '为什么我的插件不生效？'.length)),
+      limitFor('auto', '为什么我的插件不生效？'.length),
       'case2 编造稿'),
     '不该被用到',
   ],
@@ -180,10 +180,10 @@ CASES.push({
   expectTextIsFirst: true,
 })
 
-/* ── 3. 详细档同样：提问不该被套上 82 字的内容下限 ──────────────────────── */
+/* ── 3. 长文档那档同样：提问不该被套上内容下限 ──────────────────────────── */
 CASES.push({
-  name: 'b 类提问 · 详细档不设内容下限',
-  style: 'detailed',
+  name: 'b 类提问 · 长文也不设内容下限',
+  style: 'auto',
   source: '为什么我的插件不生效？',
   scripts: [
     '插件没生效通常是因为没重载：改完要刷新宿主，再看日志里有没有注册成功的记录。',
@@ -197,13 +197,13 @@ CASES.push({
 /* ── 4. c) 类任务：提示词明说的边界例子「看看我的 profile 配得对不对」────── */
 CASES.push({
   name: 'c 类任务 · 要看工作区的提问仍按下限补写',
-  style: 'balanced',
+  style: 'auto',
   source: '看看我的 profile 配得对不对',
   scripts: [
     '看看我的 profile 配得对不对',
     fitIntoBand('目标：检查 profile 配置是否正确。',
-      floorFor('balanced', '看看我的 profile 配得对不对'.length, limitFor('balanced', '看看我的 profile 配得对不对'.length)),
-      limitFor('balanced', '看看我的 profile 配得对不对'.length),
+      floorFor('auto', '看看我的 profile 配得对不对'.length, limitFor('auto', '看看我的 profile 配得对不对'.length)),
+      limitFor('auto', '看看我的 profile 配得对不对'.length),
       'case4 补写稿'),
   ],
   expectAdjusted: 'expanded',
@@ -214,13 +214,13 @@ CASES.push({
 /* ── 5. c) 类任务：带动作动词的请求，行为必须保持不变 ───────────────────── */
 CASES.push({
   name: 'c 类任务 · 帮我跑测试仍按下限补写',
-  style: 'balanced',
+  style: 'auto',
   source: '帮我把测试跑一下',
   scripts: [
     '帮我把测试跑一下',
     fitIntoBand('目标：跑一遍测试并贴出结果。',
-      floorFor('balanced', '帮我把测试跑一下'.length, limitFor('balanced', '帮我把测试跑一下'.length)),
-      limitFor('balanced', '帮我把测试跑一下'.length),
+      floorFor('auto', '帮我把测试跑一下'.length, limitFor('auto', '帮我把测试跑一下'.length)),
+      limitFor('auto', '帮我把测试跑一下'.length),
       'case5 补写稿'),
   ],
   expectAdjusted: 'expanded',
@@ -231,13 +231,13 @@ CASES.push({
 /* ── 6. c) 类任务：带仓库内路径，判据必须认得出来 ───────────────────────── */
 CASES.push({
   name: 'c 类任务 · 带路径的请求仍按下限补写',
-  style: 'balanced',
+  style: 'auto',
   source: '把 src/app.ts 里的重试逻辑改一下',
   scripts: [
     '把 src/app.ts 里的重试逻辑改一下',
     fitIntoBand('目标：改掉 src/app.ts 里的重试逻辑。',
-      floorFor('balanced', '把 src/app.ts 里的重试逻辑改一下'.length, limitFor('balanced', '把 src/app.ts 里的重试逻辑改一下'.length)),
-      limitFor('balanced', '把 src/app.ts 里的重试逻辑改一下'.length),
+      floorFor('auto', '把 src/app.ts 里的重试逻辑改一下'.length, limitFor('auto', '把 src/app.ts 里的重试逻辑改一下'.length)),
+      limitFor('auto', '把 src/app.ts 里的重试逻辑改一下'.length),
       'case6 补写稿'),
   ],
   expectAdjusted: 'expanded',
@@ -273,6 +273,15 @@ const CORPUS = [
   // c) 任务：提示词里的两个边界例子
   ['看看我的 profile 配得对不对', 'c'],
   ['帮我把测试跑一下', 'c'],
+  // c) 任务：一句话的日常活儿 —— 曾经全被判成 a) 原样退回
+  ['要清理c盘', 'c'],
+  ['清理一下C盘垃圾', 'c'],
+  ['备份一下数据库', 'c'],
+  ['让这个函数快一点', 'c'],
+  ['更新一下依赖', 'c'],
+  ['让测试都通过', 'c'],
+  ['磁盘满了', 'c'],
+  ['重装系统', 'c'],
   // c) 任务：其余常见形态
   ['把 index.js 里的 TASK_HINT 改掉', 'c'],
   ['给我写个登录页', 'c'],
@@ -314,8 +323,8 @@ async function checkCorpus(mod) {
 }
 
 async function main() {
-  console.log('均衡档区间 :', JSON.stringify(BANDS))
-  await checkCorpus(await loadPlugin('balanced'))
+  console.log('长度区间   :', JSON.stringify(BANDS))
+  await checkCorpus(await loadPlugin('auto'))
   let passed = 0
   for (const spec of CASES) {
     const { body, calls } = await runCase(spec)
@@ -326,7 +335,7 @@ async function main() {
     const okText = spec.expectTextIsFirst ? body.text === firstScript : body.text !== firstScript
     console.log('')
     console.log('· ' + spec.name)
-    console.log('    输入 ' + spec.source.length + ' 字 | 档位 ' + spec.style
+    console.log('    输入 ' + spec.source.length + ' 字 | 规则 ' + spec.style
       + ' | 区间 [' + floorFor(spec.style, spec.source.length, limitFor(spec.style, spec.source.length))
       + ', ' + limitFor(spec.style, spec.source.length) + ']')
     console.log('    首稿 ' + firstScript.length + ' 字 | 结果 ' + (body.text ? body.text.length : 0) + ' 字'

@@ -30,7 +30,7 @@ writeFileSync(
     modelMode: 'auto',
     provider: '',
     model: '',
-    style: 'detailed',
+    style: 'auto',
     customPrompt: '',
     freeChannelAsked: true,
   }, null, 2),
@@ -46,8 +46,10 @@ async function main() {
   if (!Array.isArray(mod.inject) || !mod.inject.includes('llm') || !mod.inject.includes('webServer')) {
     throw new Error('bad inject list')
   }
-  if (!Array.isArray(mod.STYLE_ITEMS) || mod.STYLE_ITEMS.length !== 3) {
-    throw new Error('STYLE_ITEMS missing or wrong size')
+  // 档位合并后只剩一条内置规则（auto）。断言"至少一条"而不是"正好三条"：
+  // 数量不是契约，能渲染出完整提示词才是。
+  if (!Array.isArray(mod.STYLE_ITEMS) || mod.STYLE_ITEMS.length === 0) {
+    throw new Error('STYLE_ITEMS missing or empty')
   }
   const ids = mod.STYLE_ITEMS.map((s) => s.id)
   console.log('styles      :', ids.join(', '))
@@ -55,7 +57,7 @@ async function main() {
     if (!s.prompt.includes('DSH 场景约定')) throw new Error('style ' + s.id + ' lacks DSH scene block')
     if (!s.prompt.includes('公共规则')) throw new Error('style ' + s.id + ' lacks COMMON block')
   }
-  console.log('DSH scene   : present in all 3 styles ✓')
+  console.log('DSH scene   : present in all ' + mod.STYLE_ITEMS.length + ' style(s) ✓')
 
   const routes = []
   const handlers = {}
@@ -142,7 +144,7 @@ async function main() {
   if (!tools.some((t) => t.name === 'optimize_prompt')) throw new Error('missing optimize_prompt tool')
   if (provided.promptOptimizer === undefined) throw new Error('missing promptOptimizer service')
   if (typeof provided.promptOptimizer.optimize !== 'function') throw new Error('service lacks optimize()')
-  if (!Array.isArray(provided.promptOptimizer.styles()) || provided.promptOptimizer.styles().length !== 3) {
+  if (!Array.isArray(provided.promptOptimizer.styles()) || provided.promptOptimizer.styles().length === 0) {
     throw new Error('service styles() broken')
   }
   // 工具的 parameters 必须是原始 JSON Schema（required 用数组）：
@@ -271,14 +273,14 @@ async function main() {
   console.log('cmd ok      :', cmdReply.kind, '|', JSON.stringify(cmdReply.text).slice(0, 90))
   if (cmdReply.kind !== 'success') throw new Error('/optimize should succeed: ' + cmdReply.text)
   if (!cmdReply.text.startsWith('改写后的提示词正文')) throw new Error('/optimize text should start with the result')
-  if (!cmdReply.text.includes('档位：')) throw new Error('/optimize text should carry the meta line')
+  if (!cmdReply.text.includes('改写：')) throw new Error('/optimize text should carry the meta line')
 
   // 工具 optimize_prompt：execute 直接调，验返回值与 render 投影。
   const promptTool = tools.find((t) => t.name === 'optimize_prompt')
   const toolValue = await promptTool.execute({ text: '帮我跑一下测试脚本' }, { agent: undefined, signal: undefined, arguments: {} })
   console.log('tool exec   :', JSON.stringify(toolValue).slice(0, 90))
   if (typeof toolValue.text !== 'string' || toolValue.text.length === 0) throw new Error('tool returned no text')
-  if (toolValue.style !== 'detailed') throw new Error('tool should report the active style')
+  if (toolValue.style !== 'auto') throw new Error('tool should report the active style')
   const rendered = promptTool.output.render({ text: '帮我跑一下测试脚本' }, toolValue)
   if (!Array.isArray(rendered) || rendered[0].type !== 'text' || rendered[0].text !== toolValue.text) {
     throw new Error('tool render projection broken: ' + JSON.stringify(rendered))

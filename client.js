@@ -960,47 +960,17 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 精简：压缩。
+     * 自动改写：一支笔加一点星光。
      *
-     * 之前三个档位的图标都是横线（两行、三行、文档），语义重叠，
-     * 一眼看过去全是"文本行"，分不出区别。现在改成各不相同的意象：
-     *   精简 = 上下两条边夹住一个向下的箭头，表示把内容压短；
-     *   均衡 = 天平，表示不多不少；
-     *   详细 = 放大镜里看到文字，表示看得更细。
+     * 档位合并之后只剩下一个内置规则，再摆「压缩 / 天平 / 展开」三种图标
+     * 就是在给一个不存在的选择画区别。笔表示改写，星光表示"它会自己补"，
+     * 正好对上这一档的行为：改多深由内容决定。
      */
-    function IconBrief() {
+    function IconStyle() {
       return h(LineIcon, null,
-        h('path', { d: 'M4 5h16' }),
-        h('path', { d: 'M4 19h16' }),
-        h('path', { d: 'M12 8.5v5.5' }),
-        h('path', { d: 'M8.8 11l3.2 3.2 3.2-3.2' })
-      )
-    }
-
-    /** 均衡：天平。 */
-    function IconBalanced() {
-      return h(LineIcon, null,
-        h('path', { d: 'M12 4v15' }),
-        h('path', { d: 'M7 19h10' }),
-        h('path', { d: 'M5 7h14' }),
-        h('path', { d: 'M5 7l-2.6 5.6h5.2z' }),
-        h('path', { d: 'M19 7l2.6 5.6h-5.2z' })
-      )
-    }
-
-    /**
-     * 详细：四角向外展开。
-     *
-     * 与「精简」的向内压缩箭头正好成对：一个收、一个放，形态对称、
-     * 语义一眼可辨，而且全是简单折线，20px 下不会糊。
-     * 试过放大镜方案，但镜片里的文字缩到 20px 只有 1px 高，糊成一团。
-     */
-    function IconDetailed() {
-      return h(LineIcon, null,
-        h('path', { d: 'M9 4H4v5' }),
-        h('path', { d: 'M15 4h5v5' }),
-        h('path', { d: 'M4 15v5h5' }),
-        h('path', { d: 'M20 15v5h-5' })
+        h('path', { d: 'M15 4l5 5-9.5 9.5H5.5V13z' }),
+        h('path', { d: 'M13 6l5 5' }),
+        h('path', { d: 'M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z' })
       )
     }
 
@@ -1449,16 +1419,16 @@ window.__ModuleLoader__.load({
     /**
      * 一条历史的「过程标签」。
      *
-     * 历史列表光记档位是不够的：同样是 detailed，一版是模型一次写对，
-     * 另一版是被档位兜底截短过的。不写出来，用户会以为差别只是措辞。
+     * 历史列表光记结果是不够的：同样一版输出，有的是模型一次写对，
+     * 有的是被长度兜底截短或补齐过的。不写出来，用户会以为差别只是措辞。
      */
     function historyBadges(entry) {
       const meta = entry && entry.meta && typeof entry.meta === 'object' ? entry.meta : {}
       const badges = []
       if (meta.adjusted === 'trimmed') {
-        badges.push({ text: '已收敛', kind: 'adjust', title: '模型写超了，按档位上限删短过' })
+        badges.push({ text: '已收敛', kind: 'adjust', title: '模型写超了，按长度上限删短过' })
       } else if (meta.adjusted === 'expanded') {
-        badges.push({ text: '已补齐', kind: 'adjust', title: '模型只改了措辞，按档位下限补写过' })
+        badges.push({ text: '已补齐', kind: 'adjust', title: '模型只改了措辞，按内容下限补写过' })
       }
       if (meta.recovered === true) {
         badges.push({ text: '已拉回', kind: 'recover', title: '模型把一句话扩成了文档，已改回克制写法' })
@@ -2632,7 +2602,7 @@ window.__ModuleLoader__.load({
       /*
        * 出错时不只是显示一句话，还把「下一步能点什么」摆出来。
        *
-       * 服务端算好了 options（去选模型 / 重试 / 换档 / 精简），客户端照着渲染。
+       * 服务端算好了 options（去选模型 / 重试 / 换个写法 / 精简），客户端照着渲染。
        * 有备选就不自动消失：给按钮加个 5 秒倒计时，用户还没看清就没了更糟。
        */
       const showError = useCallback((message, options) => {
@@ -2684,7 +2654,7 @@ window.__ModuleLoader__.load({
        * 四种 kind 对应四条不同的路：
        *   retry        —— 原样再跑一次
        *   shorten      —— 不跑，把焦点交回输入框让用户自己删
-       *   switch-style —— 切到精简档再跑（档位越高上限越低）
+       *   switch-style —— 换一种「写短、只留要点」的提示再跑一次
        *   pick-model / open-settings —— 不跑，跳到设置页
        *
        * 「不跑」的那几条同样重要：错误是「原文太长」时，再跑一次还是太长。
@@ -2699,11 +2669,13 @@ window.__ModuleLoader__.load({
           return
         }
         if (kind === 'switch-style') {
-          try {
-            await postJson('/dsh-prompt-optimizer/settings', { style: 'brief' })
-          } catch {
-            /* 切换失败就照旧档跑，总比什么都不做强 */
-          }
+          /*
+           * 这里**不能**再改用户的设置。
+           *
+           * 早先这一步会 POST { style: 'brief' } 把档位持久化成最克制的那一档：
+           * 一次超长、一次空返回之后，用户从此永远拿到"原话"。改档位的动作
+           * 不该由一次失败代劳 —— 失败时只该换一次说法重跑。
+           */
           void run()
           return
         }
@@ -2937,9 +2909,7 @@ window.__ModuleLoader__.load({
       const models = data.models ?? []
       // 每个风格档配一个图标，卡片式选项才有辨识度。
       const STYLE_ICON = {
-        brief: IconBrief,
-        balanced: IconBalanced,
-        detailed: IconDetailed,
+        auto: IconStyle,
         custom: IconCustom,
       }
       const styleOptions = styles
@@ -2947,10 +2917,10 @@ window.__ModuleLoader__.load({
           id: item.id,
           label: item.label,
           summary: item.summary,
-          // 长度上限直接印在卡片上，三档的差别一眼就能看到。
+          // 长度上限直接印在卡片上：这一档能长到多长，用户不用点开就知道。
           // 卡片徽标用短版（bandBadge），完整公式在下面的「长度上限」一行里。
           badge: item.bandBadge ?? item.band,
-          Icon: STYLE_ICON[item.id] ?? IconBalanced,
+          Icon: STYLE_ICON[item.id] ?? IconStyle,
         }))
         .concat({
           id: 'custom',
@@ -3068,15 +3038,16 @@ window.__ModuleLoader__.load({
                     : h('div', { className: 'dsho-sec-hint' },
                         `上次实际调用：${data.lastUsed.provider} / ${data.lastUsed.model}`
                         + `（${SOURCE_LABEL[data.lastUsed.source] ?? data.lastUsed.source}，`
-                        + `力度「${data.lastUsed.style}」）`)
+                        + `改写「${data.lastUsed.style === 'custom' ? '自定义' : '自动'}」）`)
                 )
         ),
 
         // 风格
         h('div', { className: 'dsho-sec' },
-          h('div', { className: 'dsho-sec-title' }, '改写力度'),
+          h('div', { className: 'dsho-sec-title' }, '改写方式'),
           h('div', { className: 'dsho-sec-hint' },
-            '三档的差别在长度上限、可补充的内容和禁止项上；不改变你的意图，规则已按 DSH 场景适配（@ 文件引用、可执行动作、验收口径）。'),
+            '只有一个内置规则：改多深由内容自己决定 —— 任务补做法和常见的坑，提问只把问题问清楚，'
+            + '不改变你的意图。规则已按 DSH 场景适配（@ 文件引用、可执行动作、验收口径）。'),
           h(CardChoice, {
             value: draft.style,
             options: styleOptions,
@@ -3086,7 +3057,7 @@ window.__ModuleLoader__.load({
             ? h('textarea', {
                 className: 'dsho-textarea',
                 value: draft.customPrompt,
-                placeholder: '写你自己的系统提示词。留空则使用「均衡」档。',
+                placeholder: '写你自己的系统提示词。留空则使用内置的自动规则。',
                 spellCheck: false,
                 onChange: (event) => setDraft({ ...draft, customPrompt: event.target.value }),
                 onBlur: (event) => { void persist({ ...draft, customPrompt: event.target.value }) },
@@ -3127,7 +3098,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dsho-sec-title' }, '我的偏好'),
           h('div', { className: 'dsho-sec-hint' },
             '发现自己每次都在改同一件事？写在这里，以后每次优化都会照做。'
-            + '和上面的「自定义」不同：这里只加几条规则，不换掉整份提示词，三档都生效。'),
+            + '和上面的「自定义」不同：这里只加几条规则，不换掉整份提示词。'),
           preferences.length === 0
             ? h('div', { className: 'dsho-sec-hint' }, '还没有偏好。下面加一条试试。')
             : h('div', { className: 'dsho-pref-list' },
@@ -3809,8 +3780,8 @@ window.__ModuleLoader__.load({
       const metaParts = []
       if (meta.model) metaParts.push(meta.model)
       if (meta.style) metaParts.push(meta.style)
-      if (meta.adjusted === 'trimmed') metaParts.push('已按档位上限收敛')
-      else if (meta.adjusted === 'expanded') metaParts.push('已补齐到档位下限')
+      if (meta.adjusted === 'trimmed') metaParts.push('已按长度上限收敛')
+      else if (meta.adjusted === 'expanded') metaParts.push('已补齐到内容下限')
       if (meta.recovered) metaParts.push('从过度扩写中拉回')
       // 用户等了几秒却拿回自己的原话 —— 必须说明白，别让他以为这就是结果。
       if (meta.unchanged) metaParts.push('模型原样返回，这次没有改动')

@@ -25,7 +25,7 @@ stubModel(path.join(TMP, 'profile'))
 mkdirSync(path.join(TMP, 'prompt-optimizer'), { recursive: true })
 writeFileSync(
   path.join(TMP, 'prompt-optimizer', 'settings.json'),
-  JSON.stringify({ modelMode: 'auto', provider: '', model: '', style: 'balanced', customPrompt: '', freeChannelAsked: true }),
+  JSON.stringify({ modelMode: 'auto', provider: '', model: '', style: 'auto', customPrompt: '', freeChannelAsked: true }),
   'utf8',
 )
 

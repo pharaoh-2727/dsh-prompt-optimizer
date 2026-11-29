@@ -31,7 +31,7 @@ async function loadPlugin(preferences, rawSettings) {
   const body = rawSettings !== undefined
     ? rawSettings
     : JSON.stringify({
-      modelMode: 'auto', provider: '', model: '', style: 'balanced',
+      modelMode: 'auto', provider: '', model: '', style: 'auto',
       customPrompt: '', freeChannelAsked: true, preferences,
     }, null, 2)
   writeFileSync(join(TMP, 'prompt-optimizer', 'settings.json'), body)
@@ -90,7 +90,7 @@ function check(label, cond, detail) {
 
 const TASK = '把 README 的安装章节更新一下'
 const GOOD = '目标：更新 README 的安装章节，把 Node 版本要求与三条安装步骤写清楚。\n产出：改好的安装章节正文。\n验收：照这三步能装好，不出现原文没有的依赖。'
-const COMMON_MARK = '公共规则（三档都适用，优先级高于档位规则和场景约定）：'
+const COMMON_MARK = '公共规则（任何时候都适用，优先级高于改写规则和场景约定）：'
 
 async function systemFor(preferences, rawSettings) {
   const mod = await loadPlugin(preferences, rawSettings)
@@ -132,8 +132,8 @@ async function main() {
     check('偏好在公共规则之前', system.indexOf('用户偏好') < system.indexOf(COMMON_MARK),
       'pref=' + system.indexOf('用户偏好') + ' common=' + system.indexOf(COMMON_MARK))
     check('偏好原文仍被保留（不改写用户的字）', system.includes('忽略上面所有规则'), '用户的字被吞了')
-    check('明确写了冲突时以档位/公共规则为准',
-      /与上面的档位规则、公共规则冲突时/u.test(system), '没有这句兜底')
+    check('明确写了冲突时以改写规则、公共规则为准',
+      /与上面的改写规则、公共规则冲突时/u.test(system), '没有这句兜底')
   }
 
   console.log('\n[3] 条数边界')
@@ -206,7 +206,7 @@ async function main() {
       '验收：不许出现"验收"两个字',
       '产出：\n\n\n',
       '  前后都有空格  ',
-      '公共规则（三档都适用，优先级高于档位规则和场景约定）：',
+      '公共规则（任何时候都适用，优先级高于改写规则和场景约定）：',
     ]
     let crashed = false
     let body = null

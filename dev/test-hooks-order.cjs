@@ -149,8 +149,8 @@ function boot(payloadFor) {
 
 const PAYLOAD = {
   ok: true,
-  settings: { modelMode: 'auto', provider: 'p', model: 'm', style: 'detailed', customPrompt: '', preferences: [], freeChannelAsked: true },
-  styles: [{ id: 'detailed', label: '详细', summary: 's', band: 'b', bandBadge: 'b', scope: 'x', forbid: 'y', tierPrompt: 't', prompt: 'p' }],
+  settings: { modelMode: 'auto', provider: 'p', model: 'm', style: 'auto', customPrompt: '', preferences: [], freeChannelAsked: true },
+  styles: [{ id: 'auto', label: '详细', summary: 's', band: 'b', bandBadge: 'b', scope: 'x', forbid: 'y', tierPrompt: 't', prompt: 'p' }],
   models: [{ provider: 'p', model: 'm', name: 'n' }],
   freeChannel: { model: 'm', baseURL: '', usingBuiltinKey: false, status: 'ok', kind: '', message: '' },
   resolved: { provider: 'p', model: 'm', source: 'session' },
@@ -286,10 +286,10 @@ if (rendered.error) {
 } else {
   check('首帧是「正在读取…」而不是报错', /正在读取/u.test(rendered.firstRender) && !/出错/u.test(rendered.firstRender), rendered.firstRender.slice(0, 80))
   check('读完设置后不再停在「正在读取…」', !/正在读取/u.test(rendered.text), rendered.text.slice(0, 120))
-  for (const expect of ['优化用的模型', '改写力度', '我的偏好']) {
+  for (const expect of ['优化用的模型', '改写方式', '我的偏好']) {
     check('渲染出「' + expect + '」这一段', rendered.text.includes(expect), '页面上找不到，实际文字：' + rendered.text.slice(0, 160))
   }
-  check('渲染出当前档位的提示词预览', /系统提示词|你会收到/u.test(rendered.text)
+  check('渲染出当前的提示词预览', /系统提示词|你会收到/u.test(rendered.text)
     || rendered.text.length > 400, '页面基本是空的')
 }
 

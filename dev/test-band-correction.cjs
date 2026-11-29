@@ -6,8 +6,8 @@
  * 再 import 插件 —— 模块顶层的 loadSettings() 会在 import 时读到它。
  *
  * 覆盖三个场景：
- *   1. 详细档返回超长输出 → 引擎带修正指令重试，adjusted='trimmed'；
- *   2. 均衡档只改了错别字 → 引擎重试补写，adjusted='expanded'；
+ *   1. 模型返回超长输出 → 引擎带修正指令重试，adjusted='trimmed'；
+ *   2. 模型只改了错别字 → 引擎重试补写，adjusted='expanded'；
  *   3. 一次到位 → 不重试，adjusted=null。
  * 另外验证重试始终用用户选的那一档（不会偷偷换档）。
  */
@@ -134,7 +134,7 @@ function readBands() {
       absMax: Number(m[4]),
     }
   }
-  if (Object.keys(bands).length !== 3) throw new Error('cannot read STYLE_BANDS from plugin source')
+  if (Object.keys(bands).length !== 1 || !bands.auto) throw new Error('cannot read STYLE_BANDS from plugin source')
   return bands
 }
 
@@ -151,13 +151,13 @@ function floorFor(styleId, len, limit) {
 }
 
 async function main() {
-  // ── 场景 1：详细档返回超长输出 → 应被削短 ────────────────────────────
+  // ── 场景 1：模型返回超长输出 → 应被削短 ──────────────────────────────
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const source = '帮我把这个插件的日志功能补上'
-    const cap = limitFor('detailed', source.length)
-    const tooLong = '补'.repeat(cap + 200)          // 明显超出详细档上限
-    // 收敛稿要落在详细档区间内（原文 14 字 → [82, 164]），否则不是「收敛」而是「删过头」。
+    const cap = limitFor('auto', source.length)
+    const tooLong = '补'.repeat(cap + 200)          // 明显超出上限
+    // 收敛稿要落在长度区间内，否则不是「收敛」而是「删过头」。
     const fixed = '目标：给这个插件的日志功能补上日志。\n步骤：1. 读入口文件，确认日志调用链；2. 接入统一日志器；3. 写一条启动日志；4. 跑一遍测试确认没有回归。\n产出：改动文件清单，以及每处改动的原因。\n验收：启动时日志按预期出现在对应级别，测试全绿。'
     const { ctx, handlers } = makeCtx([tooLong, fixed])
     mod.apply(ctx)
@@ -171,22 +171,25 @@ async function main() {
     }
     if (r.body.text !== fixed) throw new Error('expected the retried (shorter) text')
     if (ctx.calls.length !== 2) throw new Error('expected exactly 2 llm calls, got ' + ctx.calls.length)
-    // 重试必须仍在详细档：system 里应含详细档独有的「去重与收紧」。
-    if (!ctx.calls[1].system.includes('去重与收紧')) {
-      throw new Error('retry did not stay in the detailed tier')
+    // 重试必须仍用同一份规则：system 里应含这条规则的「坑」要求（别人抄不走的特征句）。
+    if (!ctx.calls[1].system.includes('不可逆')) {
+      throw new Error('retry did not stay in the same rewrite rule')
     }
     if (!ctx.calls[1].system.includes('本次修正要求')) {
       throw new Error('retry prompt lacks correction instruction')
     }
-    console.log('trim retry  : ✓ stayed in detailed tier, carried correction instruction')
+    console.log('trim retry  : ✓ stayed in the same rule, carried correction instruction')
   }
 
-  // ── 场景 2：均衡档只改了错别字 → 应被补写 ────────────────────────────
+  // ── 场景 2：只改了错别字 → 应被补写 ──────────────────────────────────
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const source = '帮我把测试跑一下'
     const tooShort = '帮我把测试跑一下'            // 与原文几乎相同
-    const expanded = '目标：把测试跑一遍。\n命令：运行测试脚本。\n产出：测试结果摘要。\n验收：贴出通过或失败的原文。'
+    // 补写稿必须落进 [下限, 上限]，否则「补过之后仍然太短」会被判成没往合格方向走。
+    const expanded = '把仓库里的测试跑一遍，确认没有报错。先跑最常用的那套测试入口，'
+      + '如果失败，只报第一个失败的用例和它的报错原文，不要一次贴全部输出；'
+      + '跑完把通过的用例数和失败的用例名一并列出来。'
     const { ctx, handlers } = makeCtx([tooShort, expanded])
     mod.apply(ctx)
 
@@ -199,20 +202,22 @@ async function main() {
     }
     if (r.body.text !== expanded) throw new Error('expected the retried (longer) text')
     if (ctx.calls.length !== 2) throw new Error('expected exactly 2 llm calls, got ' + ctx.calls.length)
-    if (!ctx.calls[1].system.includes('明确验收口径')) {
-      throw new Error('retry did not stay in the balanced tier')
+    if (!ctx.calls[1].system.includes('常见的坑')) {
+      throw new Error('retry did not stay in the same rewrite rule')
     }
-    console.log('expand retry: ✓ stayed in balanced tier')
+    console.log('expand retry: ✓ stayed in the same rule')
   }
 
   // ── 场景 3：一次到位 → 不重试，adjusted 为 null ───────────────────────
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const source = '帮我把项目里的测试脚本跑一遍，确认没有报错，并把结果贴出来'
-    const cap = limitFor('balanced', source.length)
-    const floor = floorFor('balanced', source.length, cap)
-    // 长度落在均衡档的区间内（下限 ≤ 长度 ≤ 上限）。
-    const good = '目标：跑一遍测试脚本并确认结果。\n命令：运行仓库里的测试入口。\n产出：测试结果摘要，列出通过与失败的用例。\n验收：贴出命令的完整输出。'
+    const cap = limitFor('auto', source.length)
+    const floor = floorFor('auto', source.length, cap)
+    // 长度落进 [下限, 上限]。
+    const good = '把仓库里的测试跑一遍，确认没有报错。先跑最常用的那套测试入口，'
+      + '如果失败，只报第一个失败的用例和它的报错原文，不要一次贴全部输出；'
+      + '跑完把通过的用例数、失败的用例名和总耗时一并列出来，让我一眼能看出是不是偶发失败。'
     console.log('clean bounds: floor =', floor, '| cap =', cap, '| good len =', good.length)
     if (good.length < floor || good.length > cap) {
       throw new Error('fixture text must sit inside [floor, cap]: ' + good.length)
@@ -232,16 +237,16 @@ async function main() {
 
   // ── 场景 4：补写之后又超长 → 必须拒绝这次重试结果 ────────────────────
   //
-  // 真实案发现场：13 字的一句短输入在均衡档被写成 93 字，上限只有 73。
+  // 真实案发现场：13 字的一句短输入被写成 93 字，上限只有 73。
   // 第一次判「过短」，重试后变成「过长」，旧逻辑只看长度有没有变大就接受了 ——
   // 结果既没守住上限、还标成 expanded 骗过了复核。
   //
   // 这里用 c) 类任务当输入：判据改成「要碰工作区才算任务」之后，b) 类提问
   // 根本不会触发内容下限，用提问做这个场景就测不到「过短 → 过长」这条路径了。
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const source = '看看我的 profile 配得对不对'
-    const cap = limitFor('balanced', source.length)
+    const cap = limitFor('auto', source.length)
     const overlong = '补'.repeat(cap + 30)          // 重试后又超长
     const { ctx, handlers } = makeCtx([source, overlong])
     mod.apply(ctx)

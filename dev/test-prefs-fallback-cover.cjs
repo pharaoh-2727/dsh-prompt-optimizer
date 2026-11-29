@@ -34,7 +34,7 @@ console.log('\n[1] appendPreferences 的拼接位置')
   const fn = /function appendPreferences\(base, preferences\) \{[\s\S]*?\n\}/u.exec(src)
   check('切得出 appendPreferences', fn !== null, '找不到函数体')
   const body = fn ? fn[0] : ''
-  check('用公共规则的标题做定位锚', body.includes('公共规则（三档都适用'), '没有锚点')
+  check('用公共规则的标题做定位锚', body.includes('公共规则（任何时候都适用'), '没有锚点')
   check('插在锚点之前（slice(0, idx) + block + slice(idx)）',
     /base\.slice\(0, idx\) \+ block \+ '\\n\\n' \+ base\.slice\(idx\)/u.test(body),
     '拼接方式不是「插在锚点之前」')

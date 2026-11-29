@@ -34,7 +34,7 @@ async function main() {
   mkdirSync(join(TMP, 'prompt-optimizer'), { recursive: true })
   stubModel(join(TMP, 'profile'))
   writeFileSync(join(TMP, 'prompt-optimizer', 'settings.json'), JSON.stringify({
-    modelMode: 'auto', provider: '', model: '', style: 'balanced', customPrompt: '', freeChannelAsked: true,
+    modelMode: 'auto', provider: '', model: '', style: 'auto', customPrompt: '', freeChannelAsked: true,
   }, null, 2))
   process.env.DSH_HOME = TMP
   const mod = await import(pathToFileURL(PLUGIN).href)

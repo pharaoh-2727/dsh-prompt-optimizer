@@ -82,7 +82,7 @@ function check(label, cond, detail) {
 }
 
 async function main() {
-  const mod = await loadPlugin('balanced')
+  const mod = await loadPlugin('auto')
   const needsClarify = mod.needsClarification
   if (typeof needsClarify !== 'function') {
     console.error('needsClarification 未导出')
@@ -136,7 +136,7 @@ async function main() {
 
   console.log('\n[5] 端到端：要问的时候不调模型')
   {
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['不该被调用'])
     mod2.apply(ctx)
     const r = await runOptimize(handlers, { text: '帮我优化一下这个', sessionId: 'c1' })
@@ -151,7 +151,7 @@ async function main() {
 
   console.log('\n[6] 端到端：不要问的时候照常调模型')
   {
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['目标：更新 @README.md 的安装章节。\n产出格式：改好的章节。\n验收标准：安装步骤能照着做。'])
     mod2.apply(ctx)
     const r = await runOptimize(handlers, { text: '把 README 的安装章节更新一下', sessionId: 'c2' })
@@ -162,7 +162,7 @@ async function main() {
 
   console.log('\n[7] 追问内容要具体可用（不是「请补充更多信息」这种空话）')
   {
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['不该被调用'])
     mod2.apply(ctx)
     const r = await runOptimize(handlers, { text: '帮我优化一下这个', sessionId: 'c3' })
@@ -180,7 +180,7 @@ async function main() {
      * 只修好按钮这一条路不够：斜杠命令、工具、服务都是用户会碰到的入口。
      * 它们如果照旧把原文当结果交出去，用户会以为改写失败了。
      */
-    const mod2 = await loadPlugin('balanced')
+    const mod2 = await loadPlugin('auto')
     const commands = {}
     const toolsReg = {}
     const provided = {}

@@ -342,12 +342,12 @@ async function main() {
     fetchImpl = async (url) => {
       if (String(url).includes('/stream')) {
         return sseResponse([
-          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
           sseFrame('reasoning', { text: reasoning }),
           sseFrame('delta', { text: OPTIMIZED }),
           sseFrame('done', {
             ok: true, text: OPTIMIZED, provider: 'workbuddy', model: 'space-bunny',
-            style: 'balanced', source: 'session', adjusted: null, recovered: false,
+            style: 'auto', source: 'session', adjusted: null, recovered: false,
             reasoning, usage: null, elapsedMs: 900,
           }),
         ])
@@ -388,11 +388,11 @@ async function main() {
     fetchImpl = async (url) => {
       if (String(url).includes('/stream')) {
         return sseResponse([
-          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
           sseFrame('delta', { text: OPTIMIZED }),
           sseFrame('done', {
             ok: true, text: OPTIMIZED, provider: 'workbuddy', model: 'space-bunny',
-            style: 'balanced', source: 'session', adjusted: null, recovered: false,
+            style: 'auto', source: 'session', adjusted: null, recovered: false,
             reasoning: '', usage: null, elapsedMs: 900,
           }),
         ], 25)
@@ -429,11 +429,11 @@ async function main() {
     fetchImpl = async (url) => {
       if (String(url).includes('/stream')) {
         return sseResponse([
-          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
           sseFrame('delta', { text: OPTIMIZED }),
           sseFrame('done', {
             ok: true, text: OPTIMIZED, provider: 'workbuddy', model: 'space-bunny',
-            style: 'balanced', source: 'session', adjusted: null, recovered: false,
+            style: 'auto', source: 'session', adjusted: null, recovered: false,
             reasoning: '', usage: null, elapsedMs: 900,
           }),
         ])
@@ -477,13 +477,13 @@ async function main() {
     fetchImpl = async (url) => {
       if (String(url).includes('/stream')) {
         return sseResponse([
-          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
           sseFrame('reasoning', { text: thinking }),
           // 正文通道里把思考又吐了一遍，然后才给真正的提示词。
           sseFrame('delta', { text: thinking + '\n\n' + prompt }),
           sseFrame('done', {
             ok: true, text: thinking + '\n\n' + prompt,
-            provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session',
+            provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session',
             adjusted: null, recovered: false, reasoning: thinking, usage: null, elapsedMs: 900,
           }),
         ])
@@ -533,12 +533,12 @@ async function main() {
     fetchImpl = async (url) => {
       if (String(url).includes('/stream')) {
         return sseResponse([
-          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+          sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
           sseFrame('reasoning', { text: thinking }),
           sseFrame('delta', { text: OPTIMIZED }),
           sseFrame('done', {
             ok: true, text: OPTIMIZED, provider: 'workbuddy', model: 'space-bunny',
-            style: 'balanced', source: 'session', adjusted: null, recovered: false,
+            style: 'auto', source: 'session', adjusted: null, recovered: false,
             reasoning: thinking, usage: null, elapsedMs: 900,
           }),
         ])

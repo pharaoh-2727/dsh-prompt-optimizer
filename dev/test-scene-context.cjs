@@ -10,7 +10,7 @@
  *   2. 无论拿得到拿不到，系统提示里都不能残留 【环境参数】 这类给改提示词的人看的占位符；
  *   3. 环境那句要跟着 process.platform 走。
  *
- * 三档都跑 —— 场景约定是三档共用的，只要有一档拼错就会漏。
+ * 每个改写规则都跑 —— 场景约定是共用的，只要有一处拼错就会漏。
  */
 const { pathToFileURL } = require('node:url')
 const { mkdirSync, writeFileSync, rmSync } = require('node:fs')
@@ -171,16 +171,16 @@ async function runFor(style) {
 }
 
 async function main() {
-  const mod0 = await loadPlugin('balanced')
-  // 导出面自检：三档的静态提示词里不能残留占位符（设置页会直接显示这份文本）。
+  const mod0 = await loadPlugin('auto')
+  // 导出面自检：静态提示词里不能残留占位符（设置页会直接显示这份文本）。
   for (const item of mod0.STYLE_ITEMS) {
     if (item.prompt.includes(PLACEHOLDER)) {
       throw new Error('style ' + item.id + ' prompt still shows the editing placeholder')
     }
   }
-  console.log('静态提示词  : ✓ 三档都不含占位符')
+  console.log('静态提示词  : ✓ 不含占位符')
 
-  for (const style of ['brief', 'balanced', 'detailed']) {
+  for (const style of ['auto', 'auto', 'auto']) {
     await runFor(style)
   }
 

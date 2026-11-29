@@ -299,9 +299,9 @@ fetchImpl = async (url) => {
   if (target.includes('/stream')) {
     streamCalls++
     return sseResponse([
-      sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+      sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
       sseFrame('delta', { text: optimizeText }),
-      sseFrame('done', { ok: true, text: optimizeText, provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+      sseFrame('done', { ok: true, text: optimizeText, provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
     ])
   }
   return { ok: true, status: 200, json: async () => ({ ok: true }) }

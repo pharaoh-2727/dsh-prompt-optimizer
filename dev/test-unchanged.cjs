@@ -5,7 +5,7 @@
  * 一个字都没改。用户点了「优化」，等了几秒，什么都没发生。
  *
  * 链路：
- *   首稿 = 原文 → 判 too-short（8 字 < 详细档下限 78）
+ *   首稿 = 原文 → 判 too-short（短于内容下限）
  *   → 带「补出产出与验收」重试
  *   → 重试稿**还是原文**
  *   → 接受判据要求「比上一稿长」，8 > 8 不成立 → 拒绝
@@ -93,7 +93,7 @@ const norm = (s) => String(s ?? '').replace(/\s+/gu, ' ').trim()
 async function main() {
   console.log('\n[1] 任务类输入原样返回 → 必须重试，且接受改写稿')
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const SRC = '把日志功能补上'
     const FIXED = '目标：优化「这个」所指的对象。\n步骤：先确认要优化的是哪个文件或哪段文字，确认后再动手改。\n产出格式：给出优化后的版本，并说明改了哪几处。\n验收标准：改动的每一处都能对应到原文说过的要求。'
     const { ctx, handlers } = makeCtx([SRC, FIXED])  // 首稿原样，重试给出真正的改写
@@ -108,7 +108,7 @@ async function main() {
 
   console.log('\n[2] 重试指令要明确指出「你只是重复了原文」')
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const SRC = '把日志功能补上'
     const { ctx, handlers } = makeCtx([SRC, '目标：优化「这个」。\n产出格式：改好的版本。\n验收标准：改动能对应原文要求。'])
     mod.apply(ctx)
@@ -130,7 +130,7 @@ async function main() {
 
   console.log('\n[3] 重试还是原样 → 不许假装改过')
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const SRC = '把日志功能补上'
     const { ctx, handlers } = makeCtx([SRC, SRC])  // 两次都原样
     mod.apply(ctx)
@@ -142,7 +142,7 @@ async function main() {
 
   console.log('\n[4] 提问原样返回是正常的，不许重试')
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const SRC = '这个插件怎么用？'
     const { ctx, handlers } = makeCtx([SRC, '这个插件应该怎么用？'])
     mod.apply(ctx)
@@ -154,7 +154,7 @@ async function main() {
 
   console.log('\n[5] 寒暄原样返回是正常的，不许重试')
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const SRC = '好的，谢谢'
     const { ctx, handlers } = makeCtx([SRC, '好的，谢谢。'])
     mod.apply(ctx)
@@ -164,7 +164,7 @@ async function main() {
 
   console.log('\n[6] 只差标点/空白不算原样返回（那是有效的微调）')
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const SRC = '把 README 的安装章节更新一下'
     const OUT = '把 @README.md 的安装章节更新一下。'
     const { ctx, handlers } = makeCtx([OUT])
@@ -176,7 +176,7 @@ async function main() {
 
   console.log('\n[7] 重试后还是原样 → 回执要带一个明确标记，界面能据此提示')
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const SRC = '把日志功能补上'
     const { ctx, handlers } = makeCtx([SRC, SRC])
     mod.apply(ctx)
@@ -188,7 +188,7 @@ async function main() {
 
   console.log('\n[8] 正常改写时不许带 unchanged 标记')
   {
-    const mod = await loadPlugin('balanced')
+    const mod = await loadPlugin('auto')
     const SRC = '把 README 的安装章节更新一下'
     const OUT = '目标：更新 @README.md 的安装章节。\n产出格式：改好的章节。\n验收标准：安装步骤能照着做。'
     const { ctx, handlers } = makeCtx([OUT])

@@ -1,14 +1,12 @@
 /**
- * 把三档提示词拆成「共用段」和「各档专属段」导出，方便按档位单独改。
+ * 把提示词拆成「共用段」和「改写规则段」导出，方便分开改。
  *
  * 产出（默认 dev/prompts/）：
- *   shared-scene.txt      DSH 场景约定（三档共用）
- *   shared-common.txt     公共规则（三档共用）
- *   brief.txt             精简档专属规则
- *   balanced.txt          均衡档专属规则
- *   detailed.txt          详细档专属规则
- *   effective-*.txt       三档拼起来的完整生效版（只读参考）
- *   tiers.json            三档元信息
+ *   shared-scene.txt      DSH 场景约定（共用）
+ *   shared-common.txt     公共规则（共用）
+ * * * *   auto.txt              内置的改写规则（唯一一份）
+   effective-*.txt       拼起来的完整生效版（只读参考）
+ *   tiers.json            改写规则的元信息
  *
  * 写回用 apply-prompts.mjs。
  */

@@ -5,7 +5,7 @@
  * 3960 字的输入，提示词承诺 8712 字，代码只给 4000 —— 差 4712 字。
  * 模型照着提示词写，必然被判 too-long 然后反复重试，白烧 token。
  *
- * 这条测试把「承诺」和「实现」钉在一起：三档的提示词里必须写出实际封顶字数，
+ * 这条测试把「承诺」和「实现」钉在一起：提示词里必须写出实际封顶字数，
  * 且那个数字必须等于 STYLE_BANDS 的 absMax。
  */
 const { readFileSync } = require('node:fs')
@@ -26,7 +26,7 @@ function check(name, fn) {
   }
 }
 
-/** 从源码读三档的封顶值，避免测试自己抄一份抄错。 */
+/** 从源码读封顶值，避免测试自己抄一份抄错。 */
 function readBands() {
   const src = readFileSync(PLUGIN, 'utf8')
   const bands = {}
@@ -66,7 +66,7 @@ async function main() {
 
   // 反证：倍数上限确实会在长输入上超过封顶 —— 这就是必须写封顶的原因。
   check('长输入下倍数确实会超过封顶（说明这条规则不是多余的）', () => {
-    const band = bands.detailed
+    const band = bands.auto
     const longLen = Math.ceil(band.absMax / band.ratioMax) + 500
     const byRatio = Math.round(longLen * band.ratioMax)
     if (byRatio <= band.absMax) {

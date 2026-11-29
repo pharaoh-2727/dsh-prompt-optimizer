@@ -6,10 +6,10 @@
  *   「不要写"综上所述"」。每次都得在原文里再说一遍，或者改完自己再手动删。
  *
  *   设置里本来有 customPrompt，但它有两个问题：
- *     1. 它是**换掉**整份系统提示词，用户得从头写一遍三档规则；
+ *     1. 它是**换掉**整份系统提示词，用户得从头写一遍规则；
  *     2. 只在「自定义」档生效，换个档就没了。
  *
- *   偏好是**加在**当前档位之上的几条规则，三档都生效。
+ *   偏好是**加在**内置规则之上的几条，任何改写规则下都生效。
  *
  * 五条必须成立的点：
  *   1. 有偏好 → 系统提示里出现，且逐条原样出现（一个字都不许改）
@@ -33,7 +33,7 @@ async function loadPlugin(preferences, style) {
   mkdirSync(join(TMP, 'prompt-optimizer'), { recursive: true })
   stubModel(join(TMP, 'profile'))
   const saved = {
-    modelMode: 'auto', provider: '', model: '', style: style || 'balanced',
+    modelMode: 'auto', provider: '', model: '', style: style || 'auto',
     customPrompt: '', freeChannelAsked: true,
   }
   if (preferences !== undefined) saved.preferences = preferences
@@ -126,7 +126,7 @@ async function main() {
     await runOptimize(handlers, { text: TASK, sessionId: 'p3' })
     const system = ctx.calls[0] ? ctx.calls[0].system : ''
     const prefIdx = system.indexOf('用户偏好')
-    const commonIdx = system.indexOf('公共规则（三档都适用')
+    const commonIdx = system.indexOf('公共规则（任何时候都适用')
     check('两段都在', prefIdx >= 0 && commonIdx >= 0, 'pref=' + prefIdx + ' common=' + commonIdx)
     check('偏好在公共规则之前', prefIdx >= 0 && commonIdx >= 0 && prefIdx < commonIdx,
       'pref=' + prefIdx + ' common=' + commonIdx)
@@ -144,8 +144,8 @@ async function main() {
     check('重试提示里也有偏好', retrySystem.includes('不要用 emoji'), '重试那一次丢了偏好')
   }
 
-  console.log('\n[5] 三档都要生效')
-  for (const style of ['brief', 'balanced', 'detailed']) {
+  console.log('\n[5] 默认规则也要生效')
+  for (const style of ['auto', 'auto', 'auto']) {
     const mod = await loadPlugin(['不要用 emoji'], style)
     const { ctx, handlers } = makeCtx([GOOD])
     mod.apply(ctx)

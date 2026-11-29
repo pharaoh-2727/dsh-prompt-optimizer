@@ -19,7 +19,7 @@ const PLUGIN = process.env.DSHO_PLUGIN || join(__dirname, '..', 'index.js')
 const ROOT = process.env.DSHO_TMP || join(os.tmpdir(), 'dsho-brute')
 
 const PLACEHOLDERS = ['{{workspace}}', '{{environment}}', '【环境参数']
-const STYLES = ['brief', 'balanced', 'detailed']
+const STYLES = ['auto', 'auto', 'auto']
 
 let pass = 0
 let fail = 0
@@ -237,7 +237,7 @@ async function exercise(style, input) {
   return { mod, resOptimize, bodyOptimize, resStream, events, doneEvent, lastDelta, a, c, cmdResult, toolResult, svcResult }
 }
 async function main() {
-  console.log('══ 阶段 1：三档 × 各类输入，跑全部入口 ══')
+  console.log('══ 阶段 1：各类输入，跑全部入口 ══')
 
   for (const style of STYLES) {
     for (const input of INPUTS) {
@@ -321,7 +321,7 @@ async function main() {
   console.log('')
   console.log('══ 阶段 2：错误路径必须带正确错误码 ══')
 
-  const mod2 = await loadPlugin('balanced')
+  const mod2 = await loadPlugin('auto')
   const ERR_CASES = [
     ['空字符串', { text: '' }, 400, 'EMPTY_INPUT'],
     ['纯空格', { text: '    ' }, 400, 'EMPTY_INPUT'],
@@ -386,7 +386,7 @@ async function main() {
     await post(h.handlers, '/dsh-prompt-optimizer/optimize', { text: '帮我改一段话' })
     const actual = h.systems[0]
     await checkAsync('[同源] 实际提示词包含静态渲染的全部段落', async () => {
-      const item = mod2.STYLE_ITEMS.find(function (s) { return s.id === 'balanced' })
+      const item = mod2.STYLE_ITEMS.find(function (s) { return s.id === 'auto' })
       for (const line of item.prompt.split('\n')) {
         const trimmed = line.trim()
         if (trimmed.length === 0) continue

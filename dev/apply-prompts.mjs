@@ -2,21 +2,19 @@
  * 把 prompts/ 里改过的提示词写回 index.js。
  *
  * 工作流：
- *   1. node dump-prompts.mjs            ← 从 index.js 提取三档提示词
- *   2. 手改 prompts/brief.txt 等文件
+ *   1. node dump-prompts.mjs            ← 从 index.js 提取提示词
+ *   2. 手改 prompts/auto.txt 等文件
  *   3. node apply-prompts.mjs            ← 把改后的内容写回 index.js
  *   4. node --check ../index.js → 复制到线上目录 → unlag 刷新
  *
  * 文件分工（这是关键）：
- *   prompts/brief.txt      精简档**专属**规则
- *   prompts/balanced.txt   均衡档专属规则
- *   prompts/detailed.txt   详细档专属规则
- *   prompts/shared-scene.txt    DSH 场景约定（三档共用）
- *   prompts/shared-common.txt   公共规则（三档共用）
- *   prompts/effective-*.txt     三档拼起来的完整生效版（只读参考）
+ *   prompts/auto.txt           内置改写规则（唯一一份）
+ *   prompts/shared-scene.txt   DSH 场景约定（共用）
+ *   prompts/shared-common.txt  公共规则（共用）
+ *   prompts/effective-*.txt    拼起来的完整生效版（只读参考）
  *
- * 共用段单独放一个文件，是为了让「改一个档位」和「改三档共用规则」互不干扰：
- * 改档位文件只影响那一档；改 shared-* 则三档一起变。
+ * 共用段单独放一个文件，是为了让「改改写规则」和「改共用规则」互不干扰：
+ * 改 auto.txt 只影响那一份规则；改 shared-* 则整体一起变。
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

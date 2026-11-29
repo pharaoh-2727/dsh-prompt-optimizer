@@ -30,7 +30,7 @@ async function loadPlugin() {
   writeFileSync(join(TMP, 'profile', 'cordis.patch.yml'),
     '- id: agent-default-model\n  config:\n    provider: test-provider\n    model: test-model\n')
   writeFileSync(join(TMP, 'prompt-optimizer', 'settings.json'), JSON.stringify({
-    modelMode: 'auto', provider: '', model: '', style: 'balanced',
+    modelMode: 'auto', provider: '', model: '', style: 'auto',
     customPrompt: '', freeChannelAsked: true,
   }, null, 2))
   const prev = { home: process.env.DSH_HOME, profile: process.env.DSH_PROFILE_DIR }

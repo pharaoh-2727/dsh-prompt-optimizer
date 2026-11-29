@@ -8,7 +8,7 @@
  *   一边被削到档位内，另一边没有。
  *
  * 断言：
- *   1. /stream 在详细档拿到超长输出时，也要走修正重试，done.adjusted === 'trimmed'；
+ *   1. /stream 拿到超长输出时，也要走修正重试，done.adjusted === 'trimmed'；
  *   2. 最终正文是重试后的那份，不是第一份；
  *   3. /stream 与 /optimize 对同一输入、同一脚本序列给出相同的 text / adjusted；
  *   4. /stream 仍然推 start / delta / done 三类事件（流式手感没丢）。
@@ -142,7 +142,7 @@ function readBands() {
   while ((m = re.exec(src)) !== null) {
     bands[m[1]] = { ratioMax: Number(m[2]), plusChars: Number(m[3]), absMax: Number(m[4]) }
   }
-  if (Object.keys(bands).length !== 3) throw new Error('cannot read STYLE_BANDS')
+  if (Object.keys(bands).length !== 1 || !bands.auto) throw new Error('cannot read STYLE_BANDS')
   return bands
 }
 const BANDS = readBands()
@@ -152,8 +152,8 @@ const limitFor = (styleId, len) => Math.min(
 )
 
 const SOURCE = '帮我把这个插件的日志功能补上'
-const TOO_LONG = '补'.repeat(limitFor('detailed', SOURCE.length) + 200)
-// 收敛稿要落在详细档区间内（原文 14 字 → [82, 164]），否则是「删过头」不是「收敛」。
+const TOO_LONG = '补'.repeat(limitFor('auto', SOURCE.length) + 200)
+// 收敛稿要落在长度区间内，否则是「删过头」不是「收敛」。
 const FIXED = '目标：给这个插件的日志功能补上日志。\n步骤：1. 读入口文件，确认日志调用链；2. 接入统一日志器；3. 写一条启动日志；4. 跑一遍测试确认没有回归。\n产出：改动文件清单，以及每处改动的原因。\n验收：启动时日志按预期出现在对应级别，测试全绿。'
 
 async function runStream(handlers, payload) {
@@ -175,7 +175,7 @@ async function runOptimize(handlers, payload) {
 async function main() {
   // ── 1. /stream 必须走档位复核 ──────────────────────────────────────────
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx([TOO_LONG, FIXED])
     mod.apply(ctx)
 
@@ -193,7 +193,7 @@ async function main() {
     if (!ctx.calls[1].system.includes('本次修正要求')) {
       throw new Error('retry prompt lacks correction instruction')
     }
-    console.log('stream retry: ✓ 走了修正重试，且重试仍在详细档')
+    console.log('stream retry: ✓ 走了修正重试，且重试仍用同一份规则')
 
     // 流式事件还在：start 至少一次、delta 至少两次（首轮分两段吐）。
     if (s.start.length === 0) throw new Error('no start event')
@@ -204,7 +204,7 @@ async function main() {
 
   // ── 2. /stream 与 /optimize 结果一致 ───────────────────────────────────
   {
-    const mod = await loadPlugin('detailed')
+    const mod = await loadPlugin('auto')
 
     const a = makeCtx([TOO_LONG, FIXED])
     mod.apply(a.ctx)
@@ -226,7 +226,7 @@ async function main() {
 
   // ── 3. 取消仍然走 aborted 事件，不写成 error ───────────────────────────
   {
-    const mod = await loadPlugin('brief')
+    const mod = await loadPlugin('auto')
     const { ctx, handlers } = makeCtx(['随便写点什么'])
     mod.apply(ctx)
     const req = makeReq('/dsh-prompt-optimizer/stream', { text: '帮我写个脚本', sessionId: 's3' })

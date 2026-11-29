@@ -43,7 +43,7 @@ async function optimizeText({ text, sessionId, agent, signal, hooks })
 
 ## 提示词怎么组装
 
-三档的提示词 = 档位规则 + 场景约定 + 公共规则，拼装在 `renderPrompt(item, context)` 内完成。
+一份提示词 = 改写规则 + 场景约定 + 公共规则，拼装在 `renderPrompt(item, context)` 内完成。
 
 **场景约定带两个运行时占位符**，由 `dshScene(context)` 在每次调用时填：
 
@@ -97,20 +97,23 @@ optimizeText(text)
   └─ 8. 返回 { text, adjusted, freeChannel, ... }
 ```
 
-### 三档的长度公式
+### 长度公式
 
 ```js
-// index.js:245
+// index.js:280
 const STYLE_BANDS = {
-  brief:    { ratioMax: 1.15, plusChars: 10,  absMax: 1500 },
-  balanced: { ratioMax: 1.6,  plusChars: 80,  absMax: 2500 },
-  detailed: { ratioMax: 2.2,  plusChars: 150, absMax: 4000 },
+  auto: { ratioMax: 2.2, plusChars: 150, absMax: 3000 },
 }
-// 上限 = min(absMax, max(len × ratioMax, len + plusChars))
+// 上限 = max(len, min(absMax, max(len × ratioMax, len + plusChars)))
 ```
 
-这三个常量必须与四处保持一致：各档 `prompt` 里写的「长度上限」与封顶字数、`dev/prompts/tiers.json` 的 `band`、
-以及 `STYLE_ITEMS` 的 `band` 文案。`dev/test-bands.cjs` 与 `dev/test-band-ceiling.cjs` 会替你检查。
+只有一个内置规则。常量必须与三处保持一致：`prompt` 里写的「长度上限」与封顶字数、
+`dev/prompts/tiers.json` 的 `band`、以及 `STYLE_ITEMS` 的 `band` 文案。
+`dev/test-bands.cjs` 与 `dev/test-band-ceiling.cjs` 会替你检查。
+
+早先是三档（精简 1.15×/+10/1500、均衡 1.6×/+80/2500、详细 2.2×/+150/4000）。合并的理由不是「档位没用」，
+而是**让用户选档等于让他替「模型会怎么判这段输入」做决定**——实测默认值恰好是最克制那档，
+于是「点了优化，拿回自己的原话」。现在深度由内容决定，长度带统一放宽到能容纳真正的补写。
 
 ### 输入分类（a / b / c）
 
@@ -127,19 +130,23 @@ const STYLE_BANDS = {
 3. 工作区名词 + 动作动词 → c)
 4. 疑问句式 → b)　**必须在第 5 条之前**：「怎么改」里的「改」是疑问的宾语
 5. 有动作动词 → c)
-6. 其余 → a)
+6. 纯确认、道谢、闲聊的白名单（`ACK_ONLY`：好的 / 谢谢 / 完成得很好 / 就这样 / ok …）→ a)
+7. 其余 → c)
 
 早先这里是一张上百词的正则表，把 `如何|怎么|为什么|配置|插件|解释|分析` 都算任务信号，
 于是**所有中文疑问句都被判成 c)**，接着被套上内容下限 —— 均衡档下 13 字的
 「怎么配置 profile？」下限 47 字，而提示词自己给的正例只有 38 字：照提示词写反而判不合格。
 
-**判不准时偏 b)**（不设下限）。这和提示词里「拿不准时按 c)」方向相反，是有意的：
-模型按 c) 多写一句，用户删掉即可；引擎按 c) 会强制重试并命令模型「至少写 N 字」，模型只能编造。
+**判不准时偏 c)**，与提示词里的「拿不准时按 c)」同向。
 
-`dev/test-input-kind.cjs` 用 36 条语料钉住判据，其中 b 类 11 条全是旧词表误判过的疑问句。
+早先这里返回 `'a'`（注释却写着「偏 b)」，实现与注释相反）。代价极不对称：判成 a) 会让整句
+一字不改地退回去——用户点了优化，拿回自己的原话，看起来像坏了；判成 b) 则不设内容下限，
+同样容易退化成「只加个问号」。判成 c) 最多是多补一句这类任务通用的注意事项，用户删掉即可。
 
-**封顶必须写进提示词。** 三档的倍数上限在长输入上会超过 `absMax`（例如原文 3960 字，
-详细档 2.2 倍算出 8712 字，实际封顶只有 4000）。提示词若不写封顶，模型会照着倍数写，
+`dev/test-input-kind.cjs` 用 42 条语料钉住判据，其中 b 类 11 条全是旧词表误判过的疑问句。
+
+**封顶必须写进提示词。** 倍数上限在长输入上会超过 `absMax`（例如原文 2000 字，
+2.2 倍算出 4400 字，实际封顶只有 3000）。提示词若不写封顶，模型会照着倍数写，
 然后被判超长反复重试。
 
 ## HTTP 路由
@@ -258,6 +265,6 @@ const STYLE_BANDS = {
 │   ├── test-*.cjs          14 套行为测试
 │   ├── dump-prompts.mjs    index.js → prompts/*.txt
 │   ├── apply-prompts.mjs   prompts/*.txt → index.js
-│   └── prompts/            三档提示词的可编辑源文件
+│   └── prompts/            提示词的可编辑源文件
 └── docs/               本目录
 ```

@@ -464,7 +464,7 @@ function useDefaultFetch() {
         return sseResponse([sseFrame('error', { error: '模型炸了' })])
       }
       const frames = [
-        sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+        sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
         sseFrame('reasoning', { text: '先确认任务范围' }),
         sseFrame('delta', { text: optimizeText.slice(0, 8) }),
         ...(streamRevise ? [sseFrame('revise', { reason: 'trimmed', text: streamRevise })] : []),
@@ -474,7 +474,7 @@ function useDefaultFetch() {
           text: optimizeText,
           provider: 'workbuddy',
           model: 'space-bunny',
-          style: 'balanced',
+          style: 'auto',
           source: doneSource,
           adjusted: doneAdjusted,
           recovered: doneRecovered,
@@ -1167,14 +1167,14 @@ async function main() {
       if (round === 1) await firstGate
       const body = round === 1 ? slowText : fastText
       return sseResponse([
-        sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'balanced', source: 'session' }),
+        sseFrame('start', { provider: 'workbuddy', model: 'space-bunny', style: 'auto', source: 'session' }),
         sseFrame('delta', { text: body }),
         sseFrame('done', {
           ok: true,
           text: body,
           provider: 'workbuddy',
           model: 'space-bunny',
-          style: 'balanced',
+          style: 'auto',
           source: 'session',
           adjusted: null,
           recovered: false,
